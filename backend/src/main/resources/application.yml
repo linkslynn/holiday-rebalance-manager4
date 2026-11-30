@@ -1,0 +1,45 @@
+server:
+  port: 8620
+  tomcat:
+    max-swallow-size: 20MB
+
+spring:
+  application:
+    name: tiaoxiu-v4-backend
+  datasource:
+    url: jdbc:mysql://localhost:3306/${DB_NAME:tiaoxiu_v4}?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:root}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+  servlet:
+    multipart:
+      max-file-size: 15MB
+      max-request-size: 80MB
+  jackson:
+    time-zone: Asia/Shanghai
+    date-format: yyyy-MM-dd HH:mm:ss
+
+app:
+  jwt:
+    secret: ${JWT_SECRET:tiaoxiu4-local-dev-secret-please-change-in-production-0a1b2c3d}
+    expire-hours: 12
+  storage:
+    attachments: ${ATTACH_DIR:D:/holiday-rebalance-manager4.0/backend/data/attachments}
+  cors:
+    allowed-origins: "http://localhost:5173,http://127.0.0.1:5173,http://localhost:8621,http://127.0.0.1:8621"
+
+logging:
+  level:
+    root: INFO
+    com.tiaoxiu: DEBUG
+  file:
+    name: D:/holiday-rebalance-manager4.0/backend/logs/backend.log
+  logback:
+    rollingpolicy:
+      max-file-size: 20MB
+      max-history: 30
+  pattern:
+    file: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"

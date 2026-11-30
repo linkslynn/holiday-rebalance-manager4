@@ -1,0 +1,30 @@
+# 构建产物
+backend/target/
+frontend/dist/
+frontend/node_modules/
+
+# 运行时数据与日志
+backend/logs/
+backend/data/
+logs/
+*.log
+
+# IDE
+.idea/
+.vscode/
+*.iml
+*.ipr
+*.iws
+
+# 系统与临时
+.DS_Store
+Thumbs.db
+__pycache__/
+*.pyc
+*.tmp
+~$*
+
+# 本地环境与密钥
+.env
+.env.local
+env.local.bat

@@ -1,0 +1,189 @@
+/* =========================================================================
+   布局修正层（覆盖 proto.css 的固定像素布局）
+   目标：浏览器缩放 / 窗口拉伸时，侧栏、表格、图表、栅格全部跟随，不出现"内容被切掉"
+   ========================================================================= */
+
+:root {
+  --sidebar-w: clamp(200px, 15.5vw, 232px);
+  --content-pad: clamp(14px, 1.6vw, 26px);
+  --header-h: 64px;
+}
+
+/* ---- 用 flex + sticky 取代 fixed + margin-left 的双重定位 ---- */
+.layout {
+  display: flex;
+  min-height: 100vh;
+  width: 100%;
+  align-items: stretch;
+}
+
+.sidebar {
+  position: sticky;
+  top: 0;
+  align-self: flex-start;
+  width: var(--sidebar-w);
+  flex: 0 0 var(--sidebar-w);
+  height: 100vh;
+  max-height: 100vh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  z-index: 40;
+}
+
+.main {
+  flex: 1 1 auto;
+  min-width: 0;
+  margin-left: 0 !important;
+  display: flex;
+  flex-direction: column;
+}
+
+.header {
+  height: var(--header-h);
+  flex: 0 0 var(--header-h);
+  gap: 10px;
+  padding: 0 var(--content-pad);
+}
+
+.content {
+  padding: var(--content-pad);
+  min-width: 0;
+  overflow-x: hidden;
+}
+
+/* ---- 表格：容器内横向滚动，表头吸附，不让页面整体被撑宽 ---- */
+.table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+.table { min-width: 100%; width: 100%; }
+.table.scrollable { min-width: 720px; }
+
+/* ---- 图表：SVG 一律随容器缩放 ---- */
+.chart-box svg,
+.card svg.line-chart,
+.card svg.bar-chart,
+.card svg.donut-chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  max-width: 100%;
+}
+
+/* ---- 栅格自适应（补上 1100px 以下的缺口） ---- */
+.stat-grid { grid-template-columns: repeat(auto-fit, minmax(clamp(180px, 18vw, 240px), 1fr)); }
+.chart-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.form-row { flex-wrap: wrap; }
+.form-row > .form-item { min-width: min(160px, 100%); }
+
+/* ---- 移动端抽屉 ---- */
+.nav-toggle { display: none; }
+.nav-mask { display: none; }
+
+@media (max-width: 1080px) {
+  :root { --content-pad: 16px; }
+  .sidebar { width: 208px; flex-basis: 208px; }
+  .logo { padding: 0 14px; }
+}
+
+@media (max-width: 900px) {
+  :root { --content-pad: 14px; }
+  .nav-toggle {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px; height: 36px;
+    border-radius: var(--r-2);
+    border: 1px solid var(--line);
+    background: var(--surface-3);
+    color: var(--text);
+    cursor: pointer;
+    flex: 0 0 36px;
+  }
+  .sidebar {
+    position: fixed;
+    top: 0; left: 0; bottom: 0;
+    width: 248px;
+    flex-basis: 248px;
+    height: 100vh;
+    transform: translateX(-100%);
+    transition: transform var(--dur-3) var(--ease-out);
+    box-shadow: var(--shadow-pop);
+    z-index: 90;
+  }
+  .sidebar.open { transform: translateX(0); }
+  .nav-mask {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: var(--mask);
+    z-index: 80;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity var(--dur-3);
+  }
+  .nav-mask.show { opacity: 1; pointer-events: auto; }
+  .main { margin-left: 0; }
+  .header { padding: 0 12px; }
+  .breadcrumb span:first-child,
+  .breadcrumb span:nth-child(2) { display: none; }
+  .balance-pill { display: none; }
+}
+
+@media (max-width: 640px) {
+  .stat-grid { grid-template-columns: 1fr; }
+  .user-chip .name { display: none; }
+  .page-head { gap: 10px; }
+  .page-title { font-size: 20px; }
+  .card-body { padding: 14px; }
+  .card-body.tight { padding: 10px 14px 14px; }
+  .dialog, .dialog.wide, .dialog.xwide, .dialog.xxwide {
+    width: calc(100vw - 24px) !important;
+    max-width: calc(100vw - 24px) !important;
+    max-height: 88vh;
+  }
+}
+
+/* ---- 缩放时不出现横向抖动 ---- */
+html, body { max-width: 100%; overflow-x: hidden; }
+* { min-width: 0; }
+.card, .stat-card { max-width: 100%; }
+img, svg { max-width: 100%; }
+
+/* ---- 长文本不撑破单元格 ---- */
+.table td { word-break: break-word; }
+.note-col, .ellipsis { overflow: hidden; text-overflow: ellipsis; }
+
+/* ---- 移动端弹窗/抽屉 ---- */
+.drawer { width: min(480px, 100vw); }
+
+/* =========================================================================
+   原型未定义、但 4.0 组件复用的补充类（保持与原型视觉一致）
+   ========================================================================= */
+.xs { font-size: var(--fs-xs); }
+.stat-num {
+  font-family: var(--font-num);
+  font-size: var(--fs-num-lg);
+  font-weight: 700;
+  letter-spacing: -.5px;
+  line-height: 1.1;
+  margin: var(--sp-2) 0 4px;
+  font-variant-numeric: tabular-nums;
+  position: relative;
+  z-index: 1;
+}
+.stat-num .unit { font-size: var(--fs-sm); color: var(--text-3); margin-left: 4px; font-weight: 500; }
+.stat-trend { font-size: var(--fs-xs); position: relative; z-index: 1; }
+.tag-ok { background: var(--accent-dim); color: var(--accent-text); }
+.menu-badge {
+  margin-left: auto;
+  min-width: 20px; height: 18px; padding: 0 6px;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: var(--r-full);
+  background: var(--danger-dim); color: var(--danger);
+  font-size: 11px; font-weight: 600;
+}
+.dialog-desc { font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--sp-4); line-height: 1.7; }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-4); }
+.card-title .card-sub { font-weight: 400; }

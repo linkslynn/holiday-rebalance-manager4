@@ -1,0 +1,132 @@
+package com.tiaoxiu.v4.controller;
+
+import com.tiaoxiu.v4.common.Ctx;
+import com.tiaoxiu.v4.common.Db;
+import com.tiaoxiu.v4.common.R;
+import com.tiaoxiu.v4.service.ConfigService;
+import com.tiaoxiu.v4.service.LogService;
+import com.tiaoxiu.v4.service.PermissionService;
+import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/api")
+public class SystemController {
+    private final Db db;
+    private final ConfigService cfg;
+    private final PermissionService perms;
+    private final LogService logs;
+
+    public SystemController(Db db, ConfigService cfg, PermissionService perms, LogService logs) {
+        this.db = db;
+        this.cfg = cfg;
+        this.perms = perms;
+        this.logs = logs;
+    }
+
+    // ---------- 配置 ----------
+    @GetMapping("/configs")
+    public R configs() {
+        Ctx.requireAdmin();
+        return R.ok(cfg.all());
+    }
+
+    @PutMapping("/configs/{key}")
+    public R updateConfig(@PathVariable String key, @RequestBody Map<String, String> b) {
+        Ctx.requireAdmin();
+        cfg.update(key, b.get("value"), Ctx.get().id());
+        logs.audit("系统配置", "UPDATE", key, null, Map.of("value", b.get("value")));
+        return R.ok();
+    }
+
+    // ---------- 权限 ----------
+    @GetMapping("/permissions/tree")
+    public R tree() {
+        Ctx.requireAdmin();
+        return R.ok(perms.tree());
+    }
+
+    @GetMapping("/roles")
+    public R roles() {
+        Ctx.requireAdmin();
+        return R.ok(db.list("""
+            SELECT r.id, r.code, r.name, r.description, r.builtin, r.sort,
+                   (SELECT COUNT(*) FROM user_roles ur WHERE ur.role_id = r.id) AS user_count
+            FROM roles r ORDER BY r.sort, r.id
+            """));
+    }
+
+    @GetMapping("/roles/{id}/resources")
+    public R roleResources(@PathVariable long id) {
+        Ctx.requireAdmin();
+        return R.ok(perms.roleResources(id));
+    }
+
+    @PutMapping("/roles/{id}/resources")
+    public R saveRoleResources(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        Ctx.requireAdmin();
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> items = (List<Map<String, Object>>) b.get("items");
+        if (items != null) perms.saveRoleResources(id, items);
+        logs.audit("角色与权限", "UPDATE", "角色 #" + id, null, Map.of("count", items == null ? 0 : items.size()));
+        return R.ok();
+    }
+
+    // ---------- 日志 ----------
+    @GetMapping("/logs/audit")
+    public R audit(@RequestParam(defaultValue = "1") int page,
+                   @RequestParam(defaultValue = "20") int size,
+                   @RequestParam(required = false) String keyword,
+                   @RequestParam(required = false) String module,
+                   @RequestParam(required = false) String action,
+                   @RequestParam(required = false) String from,
+                   @RequestParam(required = false) String to) {
+        Ctx.requireManager();
+        StringBuilder w = new StringBuilder(" WHERE 1=1 ");
+        Map<String, Object> p = new java.util.HashMap<>();
+        if (keyword != null && !keyword.isBlank()) {
+            w.append(" AND (user_name LIKE :kw OR target LIKE :kw OR module LIKE :kw) ");
+            p.put("kw", "%" + keyword.trim() + "%");
+        }
+        if (module != null && !module.isBlank()) { w.append(" AND module = :m "); p.put("m", module); }
+        if (action != null && !action.isBlank()) { w.append(" AND action = :a "); p.put("a", action); }
+        if (from != null && !from.isBlank()) { w.append(" AND created_at >= :from "); p.put("from", from + " 00:00:00"); }
+        if (to != null && !to.isBlank()) { w.append(" AND created_at <= :to "); p.put("to", to + " 23:59:59"); }
+        return R.ok(db.page("SELECT COUNT(*) FROM audit_logs" + w,
+                "SELECT id, user_name, module, action, target, before_json, after_json, ip, created_at FROM audit_logs"
+                        + w + " ORDER BY created_at DESC, id DESC",
+                new MapSqlParameterSource(p), page, size));
+    }
+
+    @GetMapping("/logs/system")
+    public R syslog(@RequestParam(defaultValue = "1") int page,
+                    @RequestParam(defaultValue = "20") int size,
+                    @RequestParam(required = false) String keyword,
+                    @RequestParam(required = false) String event,
+                    @RequestParam(required = false) String from,
+                    @RequestParam(required = false) String to) {
+        Ctx.requireManager();
+        StringBuilder w = new StringBuilder(" WHERE 1=1 ");
+        Map<String, Object> p = new java.util.HashMap<>();
+        if (keyword != null && !keyword.isBlank()) {
+            w.append(" AND (username LIKE :kw OR name LIKE :kw OR ip LIKE :kw) ");
+            p.put("kw", "%" + keyword.trim() + "%");
+        }
+        if (event != null && !event.isBlank()) { w.append(" AND event = :e "); p.put("e", event); }
+        if (from != null && !from.isBlank()) { w.append(" AND created_at >= :from "); p.put("from", from + " 00:00:00"); }
+        if (to != null && !to.isBlank()) { w.append(" AND created_at <= :to "); p.put("to", to + " 23:59:59"); }
+        return R.ok(db.page("SELECT COUNT(*) FROM system_logs" + w,
+                "SELECT id, username, name, event, ip, user_agent, result, created_at FROM system_logs"
+                        + w + " ORDER BY created_at DESC, id DESC",
+                new MapSqlParameterSource(p), page, size));
+    }
+
+    @GetMapping("/logs/audit/modules")
+    public R modules() {
+        Ctx.requireManager();
+        return R.ok(db.list("SELECT DISTINCT module FROM audit_logs WHERE module IS NOT NULL ORDER BY module"));
+    }
+}
