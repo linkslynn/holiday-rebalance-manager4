@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.tiaoxiu.v4.common.BizException;
 import com.tiaoxiu.v4.common.Ctx;
 import com.tiaoxiu.v4.common.Db;
+import com.tiaoxiu.v4.common.HtmlSanitizer;
 import com.tiaoxiu.v4.common.PageData;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Service;
@@ -23,6 +24,7 @@ public class AnnouncementService {
         Ctx.requireAdmin();
         if (title == null || title.isBlank()) throw new BizException("请填写公告标题");
         if (bodyHtml == null || bodyHtml.isBlank()) throw new BizException("请填写公告正文");
+        bodyHtml = HtmlSanitizer.clean(bodyHtml);   // 白名单过滤，防存储型 XSS
         if (!List.of("ALL", "ROLE", "POSITION", "USER").contains(scopeType)) throw new BizException("通知范围不正确");
         if (!"ALL".equals(scopeType) && (scope == null || scope.isEmpty()))
             throw new BizException("请选择通知对象");

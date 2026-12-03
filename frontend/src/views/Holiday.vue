@@ -133,13 +133,28 @@ async function save() {
 .lg-rest { background: rgba(83,128,223,.35); }
 .lg-holiday { background: rgba(251,99,100,.45); }
 .lg-makeup { background: rgba(251,144,23,.45); }
-.year-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 18px; }
-.month-box { border: 1px solid var(--line); border-radius: var(--r-3); padding: 10px; }
-.month-title { font-size: var(--fs-sm); font-weight: 600; margin-bottom: 8px; }
-.cal-head { display: grid; grid-template-columns: repeat(7, 1fr); font-size: 11px; color: var(--text-3); text-align: center; margin-bottom: 4px; }
+.year-grid {
+  /* 固定 4 列 × 3 行：一屏看全年，缩放时等比收缩不换行 */
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: clamp(8px, .8vw, 14px);
+  width: 100%;
+}
+.month-box {
+  border: 1px solid var(--line); border-radius: var(--r-3);
+  padding: clamp(7px, .55vw, 10px);
+  min-width: 0; overflow: hidden;
+  background: var(--surface);
+}
+.month-title { font-size: clamp(11px, .74vw, 13px); font-weight: 600; margin-bottom: 4px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cal-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; }
+.cal-head { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); font-size: clamp(9px, .66vw, 11px); color: var(--text-3); text-align: center; margin-bottom: 3px; }
 .cal-cell {
-  aspect-ratio: 1 / 1; display: flex; align-items: center; justify-content: center;
-  font-size: 12px; border-radius: 6px; cursor: pointer; border: 1px solid transparent;
+  display: flex; align-items: center; justify-content: center;
+  height: clamp(20px, 1.9vw, 28px); min-width: 0; overflow: hidden;
+  font-size: clamp(9px, .72vw, 11px); border-radius: 4px;
+  cursor: pointer; border: 1px solid transparent;
   color: var(--text-2); font-variant-numeric: tabular-nums;
 }
 .cal-cell:hover { border-color: var(--accent); }
@@ -149,4 +164,23 @@ async function save() {
 .cal-cell.t-holiday { background: rgba(251,99,100,.22); color: var(--danger); }
 .cal-cell.t-makeup { background: rgba(251,144,23,.22); color: var(--warn); }
 .cal-cell.has-rec { font-weight: 700; }
+
+@media (max-width: 1180px) { .year-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .year-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .year-grid { grid-template-columns: 1fr; } }
+
+@media (max-width: 1180px) { .year-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 860px) { .year-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .year-grid { grid-template-columns: 1fr; } }
+
+/* 覆盖 proto.css 中的 aspect-ratio（会把格子撑成方形导致一屏放不下） */
+.year-grid .cal-cell {
+  aspect-ratio: auto !important;
+  height: clamp(16px, 1.35vw, 20px) !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  line-height: 1 !important;
+}
+.year-grid .cal-grid { gap: 2px !important; }
+.year-grid .month-box { display: flex; flex-direction: column; }
 </style>

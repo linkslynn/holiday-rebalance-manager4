@@ -1,8 +1,9 @@
 <script setup>
-import { computed, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import Icon from '../components/Icon.vue'
 import { state, roleLabel, toggleTheme, logout, can, isManager } from '../store'
+import { api } from '../api'
 
 const route = useRoute()
 const router = useRouter()
@@ -18,8 +19,12 @@ const MENU = [
     ]
   },
   {
+    label: '审批管理', items: [
+      { key: 'approval', label: '审批中心', icon: 'Role', roles: ['CLERK', 'ADMIN'] }
+    ]
+  },
+  {
     label: '台账管理', items: [
-      { key: 'approval', label: '审批中心', icon: 'Role', roles: ['CLERK', 'ADMIN'] },
       { key: 'ledger-overtime', label: '加班台账', icon: 'Document', roles: ['CLERK', 'ADMIN'] },
       { key: 'ledger-leave', label: '调休台账', icon: 'Calendar', roles: ['CLERK', 'ADMIN'] }
     ]
@@ -35,6 +40,7 @@ const MENU = [
       { key: 'holiday', label: '节假日日历', icon: 'Date', roles: ['CLERK', 'ADMIN'] },
       { key: 'users', label: '用户管理', icon: 'User', roles: ['ADMIN'] },
       { key: 'config', label: '角色与权限', icon: 'Config', roles: ['ADMIN'] },
+      { key: 'settings', label: '规则参数', icon: 'Clock', roles: ['ADMIN'] },
       { key: 'audit', label: '审计日志', icon: 'Document', roles: ['CLERK', 'ADMIN'] },
       { key: 'syslog', label: '系统日志', icon: 'Menu', roles: ['ADMIN'] }
     ]
@@ -51,7 +57,23 @@ const menu = computed(() => MENU
   .map(g => ({ ...g, items: g.items.filter(it => it.roles.some(r => state.roles.includes(r))) }))
   .filter(g => g.items.length))
 
+async function loadBalance() {
+  if (isManager.value) return
+  try {
+    const d = await api.get('/balance/me')
+    balance.value = Math.round(Number(d.balance || 0) * 100) / 100
+    state.meta.myBalance = balance.value
+  } catch (e) { balance.value = null }
+}
+onMounted(loadBalance)
+watch(() => route.path, () => { if (!isManager.value) loadBalance() })
+
 const title = computed(() => route.meta.title || '首页')
+const themeTip = computed(() => {
+  const mode = state.themeMode === 'auto' ? '自动（6:00-18:00 浅色）' : '手动'
+  const cur = state.theme === 'dark' ? '深色' : '浅色'
+  return `当前：${cur} · ${mode}（点击依次切换 自动 → 浅色 → 深色）`
+})
 const group = computed(() => route.meta.group || '概览')
 const pending = computed(() => state.meta.pending || {})
 const balance = ref(null)
@@ -85,6 +107,7 @@ async function doLogout() {
             <span v-if="it.key === 'approval' && pending.total" class="menu-badge">{{ pending.total }}</span>
           </div>
         </template>
+
       </nav>
       <div class="sidebar-foot">
         单实例部署 · 东八区<br>2.0 数据已全量迁移（只读备份）
@@ -102,13 +125,17 @@ async function doLogout() {
           </div>
         </div>
         <div class="header-right">
+          <span v-if="!isManager && balance !== null" class="balance-pill" title="可用调休余额">
+            可用 {{ balance }} h
+          </span>
           <span v-if="isManager" class="tag tag-neutral" style="height:26px">{{ roleLabel }}</span>
           <button class="icon-btn" title="消息" @click="go('messages')">
             <Icon name="Menu" />
             <span v-if="(state.meta.pending && state.meta.pending.unread) || false" class="dot-num">{{ state.meta.pending.unread }}</span>
           </button>
-          <button class="icon-btn" :title="state.theme === 'dark' ? '切换到浅色主题' : '切换到深色主题'" @click="toggleTheme">
+          <button class="icon-btn" :title="themeTip" @click="toggleTheme">
             <Icon :name="state.theme === 'dark' ? 'sun' : 'moon'" />
+            <span v-if="state.themeMode === 'auto'" class="theme-auto-dot" title="跟随时间自动切换"></span>
           </button>
           <span class="user-chip" role="link" tabindex="0" style="cursor:pointer" @click="go('profile')">
             <span class="avatar">{{ (state.user?.name || '?').slice(0, 1) }}</span>
@@ -126,3 +153,18 @@ async function doLogout() {
     </div>
   </div>
 </template>
+
+<style>
+.icon-btn { position: relative; }
+.balance-pill {
+  display: inline-flex; align-items: center; height: 26px; padding: 0 10px;
+  border-radius: var(--r-full); background: var(--accent-dim); color: var(--accent-text);
+  font-size: var(--fs-xs); font-weight: 600; white-space: nowrap;
+}
+.theme-auto-dot {
+  position: absolute; right: 5px; bottom: 5px;
+  width: 5px; height: 5px; border-radius: 50%;
+  background: var(--accent);
+  pointer-events: none;
+}
+</style>

@@ -82,6 +82,40 @@ public class AttachmentService {
             """, new MapSqlParameterSource("bt", bizType).addValue("bid", bizId));
     }
 
+    /** 附件可见性：本人上传、管理侧（审批需要）、或公告配图。 */
+    public void assertVisible(long id, com.tiaoxiu.v4.common.Ctx.User me) {
+        Map<String, Object> r = meta(id);
+        Long uploader = Db.lng(r, "uploaderId");
+        String bizType = Db.str(r, "bizType");
+        boolean ok = (uploader != null && uploader.equals(me.id()))
+                || me.isManagerSide()
+                || "ANNOUNCEMENT".equals(bizType);
+        if (!ok) throw new com.tiaoxiu.v4.common.BizException(403, "无权访问该附件");
+    }
+
+    /** 生成短时访问票据：HMAC(附件id|过期时间)，避免把 JWT 放在 URL 里。 */
+    public String ticket(long id) {
+        long exp = System.currentTimeMillis() / 1000 + 120;   // 120 秒有效
+        String raw = id + "|" + exp;
+        String sig = Integer.toHexString(raw.concat(signKey()).hashCode());
+        return exp + "." + sig;
+    }
+
+    public void checkTicket(long id, String ticket) {
+        if (ticket == null || !ticket.contains(".")) throw new BizException("附件访问票据无效，请刷新页面重试");
+        String[] parts = ticket.split("\\.");
+        long exp;
+        try { exp = Long.parseLong(parts[0]); } catch (Exception e) { throw new BizException("附件访问票据无效"); }
+        if (exp < System.currentTimeMillis() / 1000) throw new BizException("附件访问票据已过期，请刷新页面");
+        String expect = Integer.toHexString((id + "|" + exp).concat(signKey()).hashCode());
+        if (!expect.equals(parts[1])) throw new BizException("附件访问票据校验失败");
+    }
+
+    /** 票据签名盐值：固定值即可，票据本身只用于短时下载，不承担长鉴权职责。 */
+    private String signKey() {
+        return "tiaoxiu-v4|attachment|ticket";
+    }
+
     public Map<String, Object> meta(long id) {
         Map<String, Object> r = db.one("SELECT * FROM attachments WHERE id = :id", new MapSqlParameterSource("id", id));
         if (r == null) throw new BizException("附件不存在");

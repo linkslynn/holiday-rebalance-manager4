@@ -4,10 +4,15 @@ import PageHead from '../components/PageHead.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
+import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { toast, STATUS_LABEL, STATUS_TAG } from '../store'
 
 const tab = ref('appeal')
-const f = ref({ kind: '', status: '', keyword: '' })
+const f = ref({ kind: '', status: '', keyword: '', dateFrom: '', dateTo: '' })
+function goLedger(r) {
+  const path = r.kind === 'OT' ? 'my-overtime' : 'my-leave'
+  location.hash = '#/' + path + (r.id ? '?appealId=' + r.id : '')
+}
 const rows = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -19,13 +24,23 @@ const REASON_LABEL = {
   NOT_MINE: '该记录不是我的', OTHER: '其他'
 }
 
+function flashFromUrl() {
+  const aid = hashParam('appealId')
+  if (!aid) return
+  const idx = (rows.value || []).findIndex(r => String(r.id) === aid)
+  if (idx >= 0) flashRowAtRetry(idx, 15, aid)
+}
+
 async function load() {
   loading.value = true
   try {
     const params = { status: f.value.status, keyword: f.value.keyword, page: page.value, size: size.value }
+    if (f.value.dateFrom) params.dateFrom = f.value.dateFrom
+    if (f.value.dateTo) params.dateTo = f.value.dateTo
     if (tab.value === 'appeal' && f.value.kind) params.kind = f.value.kind
     const d = await api.get(tab.value === 'appeal' ? '/appeals' : '/disputes', params)
     rows.value = d.rows
+    flashFromUrl()
     total.value = d.total
   } finally { loading.value = false }
 }
@@ -72,7 +87,10 @@ async function withdraw(r) {
           </select>
           <div class="search-box" style="position:relative">
             <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="单号搜索" style="width:160px"
+            <input v-model="f.dateFrom" class="input" type="date" title="开始日期" style="width:150px" @change="page = 1; load()" />
+            <span class="sm muted">至</span>
+            <input v-model="f.dateTo" class="input" type="date" title="结束日期" style="width:150px" @change="page = 1; load()" />
+            <input v-model="f.keyword" class="input" placeholder="姓名 / 单号（可选）" style="width:150px"
                    @keyup.enter="page = 1; load()" />
           </div>
         </div>
@@ -87,8 +105,8 @@ async function withdraw(r) {
             <tr><th>单号</th><th>目标记录</th><th>疑问类型</th><th>说明</th><th>审批状态</th><th>提交时间</th><th>操作</th></tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.id">
-              <td class="mono">{{ r.bizNo }}</td>
+            <tr v-for="r in rows" :key="r.id" :data-appeal="r.appealId" :data-rowid="r.id">
+              <td class="mono"><a class="src-tag" title="查看我的台账记录" @click.prevent="goLedger(r)">{{ r.bizNo }}</a></td>
               <template v-if="tab === 'appeal'">
                 <td><span class="tag tag-neutral">{{ r.kind === 'OT' ? '加班转调休' : '调休使用' }}</span></td>
                 <td class="sm">{{ r.payload?.date }}</td>

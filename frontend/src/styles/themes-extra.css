@@ -1,0 +1,85 @@
+/* =========================================================================
+   预留主题（v1.01 预埋，暂不在 UI 暴露）
+   启用方式：theme.js 里把对应 theme 的 available 改为 true。
+   每个主题只需覆盖令牌，组件层不用改。
+   ========================================================================= */
+
+/* 紫罗兰 */
+[data-theme="purple"] {
+  color-scheme: dark;
+  --bg: #150F1F;
+  --bg-elev: #1E1630;
+  --surface: #241B38;
+  --surface-2: #2C2244;
+  --surface-3: #1F1834;
+  --line: rgba(140, 110, 200, .35);
+  --line-strong: #5B4780;
+  --accent: #C7A9FE;
+  --accent-ink: #150F1F;
+  --accent-text: #D9C4FF;
+  --accent-dim: rgba(199, 169, 254, .16);
+  --accent-soft: rgba(199, 169, 254, .08);
+  --text: #F3EEFF;
+  --text-2: #B6A9CF;
+  --text-3: #8E82A8;
+  --shadow-pop: 0 16px 48px rgba(10, 6, 20, .7);
+}
+
+/* 暖阳 */
+[data-theme="amber"] {
+  color-scheme: light;
+  --bg: #FBF7EF;
+  --bg-elev: #FFFFFF;
+  --surface: #FFFFFF;
+  --surface-2: #FFFDF8;
+  --surface-3: #F6F1E6;
+  --line: #E8DFCC;
+  --line-strong: #D8CBB0;
+  --accent: #B45309;
+  --accent-ink: #FFFFFF;
+  --accent-text: #92400E;
+  --accent-dim: rgba(180, 83, 9, .10);
+  --accent-soft: rgba(180, 83, 9, .05);
+  --text: #2B2317;
+  --text-2: #6B5F4B;
+  --text-3: #8C8271;
+}
+
+/* 海蓝 */
+[data-theme="ocean"] {
+  color-scheme: dark;
+  --bg: #06141F;
+  --bg-elev: #0A1D2B;
+  --surface: #0F2637;
+  --surface-2: #143044;
+  --surface-3: #0C2130;
+  --line: rgba(70, 130, 180, .30);
+  --line-strong: #2A5570;
+  --accent: #4FC3F7;
+  --accent-ink: #04131C;
+  --accent-text: #7FD9FF;
+  --accent-dim: rgba(79, 195, 247, .14);
+  --accent-soft: rgba(79, 195, 247, .07);
+  --text: #EAF6FF;
+  --text-2: #9DBBD0;
+  --text-3: #7796AB;
+}
+
+/* 自定义图片主题：图片铺在内容区底层，卡片自身仍保持可读的背景 */
+[data-theme="image"] body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image: var(--theme-image, none);
+  background-size: cover;
+  background-position: center;
+  filter: brightness(.55);
+  z-index: -1;
+  pointer-events: none;
+}
+[data-theme="image"] .surface,
+[data-theme="image"] .card,
+[data-theme="image"] .stat-card {
+  backdrop-filter: blur(10px);
+  background-color: color-mix(in srgb, var(--surface) 86%, transparent);
+}

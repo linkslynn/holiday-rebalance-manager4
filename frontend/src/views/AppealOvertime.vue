@@ -1,8 +1,10 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
 import Modal from '../components/Modal.vue'
 import AttachBox from '../components/AttachBox.vue'
+import TimeField from '../components/TimeField.vue'
+import Tip from '../components/Tip.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
 import { state, fmt, toast, DAY_LABEL } from '../store'
@@ -10,11 +12,24 @@ import { state, fmt, toast, DAY_LABEL } from '../store'
 const rules = computed(() => state.meta.rules || {})
 const MAX = 5
 const rows = ref([blank()])
-const atts = ref([])
+
+const DRAFT_KEY = 'tx4.draft.appeal.ot'
+function saveDraft() { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(rows.value)) } catch (e) {} }
+function readDraft() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null')
+    return Array.isArray(v) && v.length ? v : null
+  } catch (e) { return null }
+}
+const _draft = readDraft()
+if (_draft) rows.value = _draft
+watch(rows, () => saveDraft(), { deep: true })
+
+function clearDraft() { try { sessionStorage.removeItem(DRAFT_KEY) } catch (e) {} }
 const submitting = ref(false)
 
 function blank() {
-  return { date: '', mode: 'OVERTIME', start: '', end: '', clock: '', convertedHours: '', remark: '', calc: null, err: '' }
+  return { date: '', mode: '', calcMode: '', start: '', end: '', clock: '', convertedHours: '', remark: '', attachments: [], calc: null, err: '' }
 }
 
 function addRow() {
@@ -25,19 +40,31 @@ function delRow(i) { rows.value.splice(i, 1); if (!rows.value.length) rows.value
 
 async function recalc(r) {
   r.err = ''; r.calc = null
-  if (r.mode === 'MANUAL' || !r.date || !r.start || !r.end) return
+  if (r.mode !== 'OVERTIME' || !r.calcMode || !r.date || !r.start || !r.end) return
   try {
-    const res = await api.get('/meta/calc-overtime', { date: r.date, start: r.start, end: r.end })
+    const res = await api.get('/meta/calc-overtime', { date: r.date, start: r.start, end: r.end, mode: r.calcMode })
     r.calc = res
     if (res.error) r.err = res.error
   } catch (e) {}
 }
 
-const valid = computed(() => rows.value.every(r => r.date && !r.err && (r.mode === 'MANUAL' ? Number(r.convertedHours) > 0 : (r.start && r.end)))
-  && atts.value.length > 0)
+function onDate(r) {
+  r.calc = null
+  r.err = ''
+  if (!r.date) return
+  api.get('/meta/day-type', { date: r.date }).then(d => {
+    r.dayType = d.dayType
+    if (!r.start && (d.dayType === 'WORKDAY' || d.dayType === 'MAKEUP')) r.start = '18:30'
+    recalc(r)
+  }).catch(() => recalc(r))
+}
+
+const valid = computed(() => rows.value.every(r => r.date && r.mode && r.calcMode && !r.err
+  && (r.mode === 'MANUAL' ? Number(r.convertedHours) > 0 : (r.start && r.end && r.clock))
+  && (r.calcMode !== 'STANDARD' || String(r.remark || '').trim())
+  && (r.attachments || []).length > 0))
 
 async function submit() {
-  if (!atts.value.length) { toast('补录必须上传打卡证明或领导批准的聊天截图', 'warn'); return }
   if (!valid.value) { toast('还有未填完或校验未通过的记录', 'warn'); return }
   submitting.value = true
   try {
@@ -45,19 +72,19 @@ async function submit() {
       await api.post('/appeals', {
         kind: 'OT',
         payload: {
-          date: r.date, mode: r.mode,
+          date: r.date, mode: r.mode, calcMode: r.calcMode,
           start: r.mode === 'MANUAL' ? null : r.start,
           end: r.mode === 'MANUAL' ? null : r.end,
           clock: r.mode === 'MANUAL' ? null : r.clock,
           convertedHours: r.mode === 'MANUAL' ? Number(r.convertedHours) : null,
           remark: r.remark
         },
-        attachmentIds: atts.value.map(a => a.id)
+        attachmentIds: (r.attachments || []).map(a => a.id)
       })
     }
     toast(`已提交 ${rows.value.length} 条补录申请，等待管理员核对`)
+    clearDraft()
     rows.value = [blank()]
-    atts.value = []
   } catch (e) {
     toast(e.message, 'danger')
   } finally {
@@ -85,14 +112,23 @@ async function submit() {
               <input class="input" :value="`${state.user?.name}（${state.user?.position || ''}）`" disabled />
             </div>
             <div class="form-item">
-              <label class="form-label"><span class="req">*</span>加班日期</label>
-              <input v-model="r.date" class="input" type="date" @change="recalc(r)" />
+              <label class="form-label"><span class="req">*</span>日期</label>
+              <input v-model="r.date" class="input" type="date" @change="onDate(r)" />
             </div>
             <div class="form-item">
-              <label class="form-label">模式</label>
-              <select v-model="r.mode" class="select" @change="r.start = ''; r.end = ''; r.clock = ''; r.convertedHours = ''; recalc(r)">
+              <label class="form-label"><span class="req">*</span>模式<Tip text="1. 加班转休：正常工作日和法定节假日加班转调休；\n2. 其他转休：非加班转休，如项目奖励、领导特批等除加班外的转休时长。" :width="280" /></label>
+              <select v-model="r.mode" class="select" @change="r.start = ''; r.end = ''; r.clock = ''; r.convertedHours = ''; r.calc = null">
+                <option value="">请选择模式</option>
                 <option value="OVERTIME">加班转休</option>
                 <option value="MANUAL">其他转休（手工填时长）</option>
+              </select>
+            </div>
+            <div class="form-item">
+              <label class="form-label"><span class="req">*</span>计算模式<Tip text="自动：扣除 12:30-14:00、18:00-18:30 休息时段；\n标准：按区间总时长计算，不扣除，备注必填。" :width="240" /></label>
+              <select v-model="r.calcMode" class="select" @change="recalc(r)">
+                <option value="">请选择计算模式</option>
+                <option value="AUTO">自动（扣除休息时段）</option>
+                <option value="STANDARD">标准（不扣除，备注必填）</option>
               </select>
             </div>
             <div class="form-item">
@@ -101,15 +137,15 @@ async function submit() {
             </div>
             <template v-if="r.mode === 'OVERTIME'">
               <div class="form-item">
-                <label class="form-label"><span class="req">*</span>开始时间</label>
-                <input v-model="r.start" class="input" type="time" step="1800" @change="recalc(r)" />
+                <label class="form-label"><span class="req">*</span>开始时间<Tip text="工作日/补班日：18:30-次日 02:00 可填（09:00-18:00 为上班时段）；休息日/节假日：全天可填（02:00-08:00 除外）" :width="300" /></label>
+                <TimeField v-model="r.start" @change="recalc(r)" />
               </div>
               <div class="form-item">
-                <label class="form-label"><span class="req">*</span>结束时间</label>
-                <input v-model="r.end" class="input" type="time" step="1800" @change="recalc(r)" />
+                <label class="form-label"><span class="req">*</span>结束时间<Tip text="跨午夜加班请正常选择次日时间，系统将自动识别并计算。" :width="240" /></label>
+                <TimeField v-model="r.end" @change="recalc(r)" />
               </div>
               <div class="form-item">
-                <label class="form-label">打卡时间</label>
+                <label class="form-label"><span class="req">*</span>打卡时间</label>
                 <input v-model="r.clock" class="input" type="time" @change="recalc(r)" />
               </div>
             </template>
@@ -119,29 +155,34 @@ async function submit() {
               <input v-else class="input" :value="r.calc ? fmt(r.calc.converted) + ' h' : '—'" disabled />
             </div>
             <div class="form-item" style="grid-column:span 2">
-              <label class="form-label">备注</label>
-              <input v-model="r.remark" class="input" placeholder="说明这次加班做了什么" maxlength="200" />
+              <label class="form-label">
+                <span v-if="r.calcMode === 'STANDARD'" class="req">*</span>备注
+              </label>
+              <textarea v-model="r.remark" class="input note-area" rows="1" maxlength="200"
+                     :placeholder="r.calcMode === 'STANDARD' ? '标准模式必填：说明休息时间未休息' : '说明这次加班做了什么'" />
+            </div>
+            <div class="form-item" style="grid-column:1 / -1">
+              <label class="form-label"><span class="req">*</span>凭证（本条记录）<Tip text="支持 jpg / png / pdf，单张不超过 15MB；打卡截图或领导知情聊天记录。" :width="240" /></label>
+              <AttachBox v-model="r.attachments" biz-type="APPEAL" :max="3" />
             </div>
           </div>
           <div v-if="r.err" class="form-error show">{{ r.err }}</div>
           <div v-else-if="r.calc && r.calc.note" class="form-tip" style="color:var(--info)">{{ r.calc.note }}</div>
           <div v-else-if="r.calc" class="form-tip">
-            本段 {{ fmt(r.calc.hours) }} h × 系数 {{ r.calc.ratio }} = 折算 <b>{{ fmt(r.calc.converted) }}</b> h
+            区间 {{ fmt(r.calc.rawHours) }} h<span v-if="r.calc.deducted > 0">，扣除休息 {{ fmt(r.calc.deducted) }} h</span>
+            ，计入 {{ fmt(r.calc.hours) }} h × 系数 {{ r.calc.ratio }} = 折算 <b>{{ fmt(r.calc.converted) }}</b> h
           </div>
         </div>
 
         <button v-if="rows.length < MAX" class="btn" @click="addRow"><Icon name="plus" :size="16" />再加一条（{{ rows.length }}/{{ MAX }}）</button>
 
-        <div class="form-item" style="margin-top:16px">
-          <label class="form-label"><span class="req">*</span>凭证附件（打卡截图 / 领导知情聊天记录）</label>
-          <AttachBox v-model="atts" biz-type="APPEAL" :max="4" />
-        </div>
+        <div class="form-tip" style="margin-top:8px">凭证按「每条记录」上传（在该条记录下方），与记录一一对应。</div>
 
         <div class="flex gap2" style="margin-top:16px">
           <button class="btn btn-primary" :disabled="submitting" @click="submit">
             {{ submitting ? '提交中…' : '提交补录申请' }}
           </button>
-          <button class="btn" @click="rows = [blank()]; atts = []">清空</button>
+          <button class="btn" @click="rows = [blank()]">清空</button>
         </div>
       </div>
     </div>

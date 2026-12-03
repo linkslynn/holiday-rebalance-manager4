@@ -46,6 +46,18 @@ const paths = computed(() => props.series.map(s => {
 }))
 
 const labels = computed(() => (props.series[0]?.data || []).map(d => d.label))
+
+/** 当前悬停下标（越界或无数据时为 -1，避免渲染时取到 undefined） */
+const hoverIdx = computed(() => (hover.value >= 0 && hover.value < n.value ? hover.value : -1))
+/** 悬停圆点：无数据/无悬停时为空数组，模板不再直接索引 pts */
+const hoverDots = computed(() => {
+  const i = hoverIdx.value
+  if (i < 0) return []
+  return paths.value
+    .map(p => ({ color: p.color, x: xi(i), y: p.pts[i] ? p.pts[i][1] : null }))
+    .filter(d => d.y !== null && d.y !== undefined)
+})
+const hasData = computed(() => n.value > 0)
 const step = computed(() => (n.value > 1 ? iw / (n.value - 1) : iw))
 
 function onMove(e) {
@@ -56,8 +68,8 @@ function onMove(e) {
 }
 
 const tipStyle = computed(() => {
-  if (hover.value < 0) return { display: 'none' }
-  const x = (xi(hover.value) / W) * 100
+  if (hoverIdx.value < 0) return { display: 'none' }
+  const x = (xi(hoverIdx.value) / W) * 100
   return { left: x + '%', display: 'block' }
 })
 </script>
@@ -79,27 +91,34 @@ const tipStyle = computed(() => {
       <path v-for="(p, i) in paths" :key="i" :d="p.d" fill="none" :stroke="p.color"
             stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
 
-      <circle v-for="(p, si) in paths" :key="'c' + si" v-show="hover >= 0"
-              :cx="xi(hover < 0 ? 0 : hover)" :cy="yi(p.pts[hover < 0 ? 0 : hover][1])"
-              r="4" :fill="p.color" />
+      <circle v-for="(d, si) in hoverDots" :key="'c' + si"
+              :cx="d.x" :cy="d.y" r="4" :fill="d.color" />
 
-      <line v-if="hover >= 0" :x1="xi(hover)" :x2="xi(hover)" :y1="P.t" :y2="P.t + ih"
+      <line v-if="hoverIdx >= 0" :x1="xi(hoverIdx)" :x2="xi(hoverIdx)" :y1="P.t" :y2="P.t + ih"
             stroke="var(--line-strong)" stroke-width="1" />
 
       <text v-for="(l, i) in labels" :key="'l' + i" :x="xi(i)" :y="height - 12"
             text-anchor="middle" font-size="11" fill="var(--text-3)">{{ l }}</text>
     </svg>
 
-    <div class="chart-tip" :style="tipStyle">
-      <div class="tip-title">{{ labels[hover] }}</div>
+    <div v-if="hasData" class="chart-tip" :style="tipStyle">
+      <div class="tip-title">{{ labels[hoverIdx] }}</div>
       <div v-for="(p, i) in paths" :key="i" class="tip-row">
         <span><i :style="{ background: p.color, display: 'inline-block', width: '8px', height: '8px', borderRadius: '50%', marginRight: '6px' }"></i>{{ p.name }}</span>
-        <b>{{ (series[i].data[hover] || {}).v || 0 }} {{ unit }}</b>
+        <b>{{ ((series[i] && series[i].data[hoverIdx]) || {}).v || 0 }} {{ unit }}</b>
       </div>
+    </div>
+
+    <div v-if="!hasData" class="chart-empty">
+      <span class="xs muted">该区间暂无数据</span>
     </div>
   </div>
 </template>
 
 <style>
 .lc-wrap .chart-tip { position: absolute; top: 8px; transform: translateX(-50%); pointer-events: none; }
+.lc-wrap .chart-empty {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  pointer-events: none;
+}
 </style>

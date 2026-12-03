@@ -49,14 +49,16 @@ public class NotificationService {
     }
 
     /** 消息中心首页：个人消息 + 我可见的公告，合并成一条时间线。 */
-    public List<Map<String, Object>> timeline(int limit) {
+    public List<Map<String, Object>> timeline(int limit, String keyword) {
         Ctx.User me = Ctx.get();
         List<Map<String, Object>> list = db.list("""
             SELECT n.id, 'MESSAGE' AS kind, n.type, n.title, n.content, n.link, n.ref_no,
                    n.read_at, n.created_at,
                    (SELECT COUNT(*) FROM notifications x WHERE x.user_id = n.user_id AND x.read_at IS NULL) AS dummy
-            FROM notifications n WHERE n.user_id = :uid ORDER BY n.created_at DESC LIMIT :lim
-            """, new MapSqlParameterSource("uid", me.id()).addValue("lim", limit));
+            FROM notifications n WHERE n.user_id = :uid
+              AND (:kw IS NULL OR n.title LIKE :kw OR n.content LIKE :kw)
+            ORDER BY n.created_at DESC LIMIT :lim
+            """, new MapSqlParameterSource("uid", me.id()).addValue("lim", limit).addValue("kw", likeOf(keyword)));
         for (Map<String, Object> m : list) m.remove("dummy");
 
         List<Map<String, Object>> anns = db.list("""
@@ -69,16 +71,21 @@ public class NotificationService {
                    OR (a.scope_type = 'ROLE' AND JSON_CONTAINS(a.scope_json, JSON_QUOTE(:role)))
                    OR (a.scope_type = 'POSITION' AND JSON_CONTAINS(a.scope_json, JSON_QUOTE(:position)))
                    OR (a.scope_type = 'USER' AND JSON_CONTAINS(a.scope_json, CAST(:uidStr AS JSON))))
+              AND (:kw IS NULL OR a.title LIKE :kw OR a.body_html LIKE :kw)
             ORDER BY a.created_at DESC LIMIT :lim
             """, new MapSqlParameterSource("uid", me.id()).addValue("lim", limit)
                 .addValue("role", me.roles().contains("ADMIN") ? "ADMIN" : me.roles().contains("CLERK") ? "CLERK" : "EMPLOYEE")
                 .addValue("position", me.position())
-                .addValue("uidStr", String.valueOf(me.id())));
+                .addValue("uidStr", String.valueOf(me.id())).addValue("kw", likeOf(keyword)));
 
         List<Map<String, Object>> all = new java.util.ArrayList<>(list);
         all.addAll(anns);
         all.sort((a, b) -> String.valueOf(b.get("createdAt")).compareTo(String.valueOf(a.get("createdAt"))));
         return all.size() > limit ? all.subList(0, limit) : all;
+    }
+
+    private static String likeOf(String kw) {
+        return kw == null || kw.isBlank() ? null : "%" + kw.trim() + "%";
     }
 
     public Map<String, Object> summary() {

@@ -1,10 +1,11 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
 import DisputeModal from '../components/DisputeModal.vue'
 import { api } from '../api'
+import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { fmt } from '../store'
 
 const rows = ref([])
@@ -12,15 +13,71 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const sum = ref(0)
-const f = ref({ keyword: '', dateFrom: '', dateTo: '' })
+const ORIGIN_LABEL = { '-1': '作废', '0': '正常录入', '1': '补录', '2': '导入' }
+function originLabel(o) { return ORIGIN_LABEL[String(o)] || '正常录入' }
+
+const f = ref({ keyword: '', dateFrom: '', dateTo: '', hours: '', origin: '', sort: 'date', order: 'desc' })
 const dispute = ref(null)
+const voidOpen = ref(false)
 const loading = ref(false)
+const normalRows = computed(() => rows.value.filter(r => r.status !== 'VOID'))
+const voidRows = computed(() => rows.value.filter(r => r.status === 'VOID'))
+
+function sortKeys() { return (f.value.sort || '').split(',').filter(Boolean) }
+function sortDirs() { return (f.value.order || '').split(',').filter(Boolean) }
+
+/** 该列是否参与排序：返回 asc / desc / '' */
+function sortDir(field) {
+  const i = sortKeys().indexOf(field)
+  return i < 0 ? '' : (sortDirs()[i] || 'desc')
+}
+function sortIcon(field) {
+  const d = sortDir(field)
+  return d === 'asc' ? '▲' : d === 'desc' ? '▼' : '⇅'
+}
+
+function setSort(field) {
+  // 首次点击设为主排序；点另一列追加为次排序；同一列点击切方向；已有两列时替换次列
+  const keys = sortKeys(), dirs = sortDirs()
+  const i = keys.indexOf(field)
+  if (i >= 0) {
+    dirs[i] = (dirs[i] || 'desc') === 'asc' ? 'desc' : 'asc'
+  } else if (keys.length === 0) {
+    keys.push(field); dirs.push('desc')
+  } else if (keys.length === 1) {
+    keys.push(field); dirs.push('desc')
+  } else {
+    keys[1] = field; dirs[1] = 'desc'
+  }
+  f.value.sort = keys.join(',')
+  f.value.order = dirs.join(',')
+  if (typeof page !== 'undefined' && page.value) page.value = 1
+  if (typeof syncUrl === 'function') syncUrl()
+  load()
+}
+
+function goAppeal(r) {
+  if (r.appealId) location.hash = '#/my-applications?appealId=' + r.appealId
+  else if (r.disputeId) location.hash = '#/my-applications?disputeId=' + r.disputeId
+  else location.hash = '#/my-applications'
+}
+
+function flashFromUrl() {
+  const aid = hashParam('appealId')
+  if (!aid) return
+  const idx = (rows.value || []).findIndex(r => String(r.appealId) === aid)
+  if (idx >= 0) flashRowAtRetry(idx, 15, aid)
+}
 
 async function load() {
   loading.value = true
   try {
-    const d = await api.get('/leave', { ...f.value, page: page.value, size: size.value })
+    const params = { ...f.value, page: page.value, size: size.value }
+    if (!params.hours) delete params.hours
+    if (params.origin === '') delete params.origin
+    const d = await api.get('/leave', params)
     rows.value = d.rows
+    flashFromUrl()
     total.value = d.total
     sum.value = d.rows.reduce((a, r) => a + Number(r.hours || 0), 0)
   } finally {
@@ -53,15 +110,25 @@ function openDispute(r) {
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
+          <input v-model="f.dateFrom" class="input" type="date" title="调休开始日期" style="width:150px" @change="page = 1; load()" />
+          <span class="range-dash">至</span>
+          <input v-model="f.dateTo" class="input" type="date" title="调休结束日期" style="width:150px" @change="page = 1; load()" />
+          <input v-model="f.hours" class="input" type="number" min="0" step="0.5"
+                 placeholder="使用时长(h)" title="按使用时长精确筛选" style="width:130px"
+                 @keyup.enter="page = 1; load()" />
+          <select v-model="f.origin" class="select" title="按来源筛选" style="width:130px" @change="page = 1; load()">
+            <option value="">全部来源</option>
+            <option value="-1">作废</option>
+            <option value="0">正常录入</option>
+            <option value="1">补录</option>
+            <option value="2">导入</option>
+          </select>
           <div class="search-box" style="position:relative">
             <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="搜索备注" style="width:200px"
+            <input v-model="f.keyword" class="input" placeholder="搜索备注" style="width:180px"
                    @keyup.enter="page = 1; load()" />
           </div>
-          <input v-model="f.dateFrom" class="input" type="date" style="width:150px" @change="page = 1; load()" />
-          <span class="range-dash">至</span>
-          <input v-model="f.dateTo" class="input" type="date" style="width:150px" @change="page = 1; load()" />
-          <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
+          <button class="btn-reset" style="height:34px" @click="reset"><Icon name="refresh" :size="14" />重置</button>
           <div style="margin-left:auto" class="sm muted">
             共 {{ total }} 条 · 本页合计 <b class="num-neg">{{ fmt(sum) }}</b> h
           </div>
@@ -71,15 +138,23 @@ function openDispute(r) {
       <div class="table-wrap" style="border:none;border-radius:0">
         <table class="table table-center">
           <thead>
-            <tr><th>调休日期</th><th>开始时间</th><th>结束时间</th><th>使用时长</th><th>备注</th><th>操作</th></tr>
+            <tr><th class="sortable" @click="setSort('date')">调休日期<i class="sort-ind" :class="{ on: sortDir('date') }">{{ sortIcon('date') }}</i></th><th>开始时间</th><th>结束时间</th><th class="sortable" @click="setSort('hours')">使用时长<i class="sort-ind" :class="{ on: sortDir('hours') }">{{ sortIcon('hours') }}</i></th><th>来源</th><th>备注</th><th>操作</th></tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.id" :class="{ 'row-void': r.status === 'VOID' }">
+            <tr v-for="r in normalRows" :key="r.id" :class="{ 'row-void': r.status === 'VOID' }" :data-appeal="r.appealId">
               <td><b>{{ r.useDate }}</b></td>
               <td class="sm">{{ (r.startTime || '').slice(0, 5) }}</td>
               <td class="sm">{{ (r.endTime || '').slice(0, 5) }}</td>
               <td class="num"><b class="num-neg">{{ fmt(r.hours) }}</b> h</td>
-              <td class="sm muted" style="max-width:240px">{{ r.remark || '—' }}</td>
+              <td>
+                <span class="tag tag-neutral"
+                      :style="{ cursor: r.appealId ? 'pointer' : 'default' }"
+                      :title="r.appealId ? '点击查看对应申请' : ''"
+                      @click="goAppeal(r)">{{ originLabel(r.origin) }}</span>
+              </td>
+              <td class="sm muted">
+                {{ r.remark || '—' }}
+              </td>
               <td>
                 <button v-if="r.status === 'NORMAL'" class="ibtn" title="对这条记录有疑问（举手）" @click="openDispute(r)">
                   <Icon name="hand" :size="16" />
@@ -95,9 +170,35 @@ function openDispute(r) {
           </tbody>
         </table>
       </div>
+      <div v-if="voidRows.length" class="void-fold">
+        <button class="btn-reset" @click="voidOpen = !voidOpen">
+          {{ voidOpen ? '收起' : '展开' }}已作废 {{ voidRows.length }} 条
+        </button>
+        <div v-if="voidOpen" class="table-wrap" style="margin-top:8px">
+          <table class="table table-center">
+            <thead><tr><th>日期</th><th>时段</th><th>时长/折算</th><th>作废原因</th><th>操作</th></tr></thead>
+            <tbody>
+              <tr v-for="r in voidRows" :key="r.id">
+                <td class="sm">{{ r.overtimeDate || r.useDate }}</td>
+                <td class="sm">{{ (r.startTime || '').slice(0,5) }}-{{ (r.endTime || '').slice(0,5) }}</td>
+                <td class="num">{{ r.hours ? fmt(r.hours) : fmt(r.convertedHours) }}</td>
+                <td class="sm muted">{{ r.voidReason || '—' }}</td>
+                <td><button class="ibtn" title="对作废记录提出疑问（申诉）" @click="openDispute(r)"><Icon name="hand" :size="15" /></button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
       <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
     </div>
 
     <DisputeModal v-if="dispute" :target="dispute" @close="dispute = null" @done="load" />
   </div>
 </template>
+
+<style>
+.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.sortable:hover { color: var(--accent-text); }
+.sort-ind { font-style: normal; font-size: 10px; margin-left: 3px; color: var(--text-3); opacity: .55; }
+.sort-ind.on { color: var(--accent); opacity: 1; }
+</style>

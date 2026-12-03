@@ -119,6 +119,17 @@ public class UserAdminService {
         if (email != null && !email.isBlank() && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
             throw new BizException("邮箱格式不正确");
 
+        String newUsername = trim(req.get("username"));
+        if (newUsername != null && !newUsername.isBlank() && !newUsername.equals(Db.str(u, "username"))) {
+            if (!newUsername.matches("^[a-zA-Z0-9_]{3,32}$"))
+                throw new BizException("账号只能包含字母、数字、下划线，长度 3-32 位");
+            long dup = db.count("SELECT COUNT(*) FROM users WHERE username = :u AND id <> :id",
+                    new MapSqlParameterSource("u", newUsername).addValue("id", id));
+            if (dup > 0) throw new BizException("账号 " + newUsername + " 已被占用");
+        } else {
+            newUsername = Db.str(u, "username");
+        }
+
         boolean builtin = Db.intg(u, "builtin") != null && Db.intg(u, "builtin") == 1;
         if (builtin) {
             // 内置管理员仅允许改邮箱
@@ -129,9 +140,10 @@ public class UserAdminService {
         }
 
         db.update("""
-            UPDATE users SET name = :nm, email = :em, phone = :ph, department = :dp, position = :ps, hire_date = :hd
+            UPDATE users SET username = :un, name = :nm, email = :em, phone = :ph, department = :dp, position = :ps,
+                   hire_date = :hd, token_version = token_version + 1
             WHERE id = :id
-            """, new MapSqlParameterSource("nm", coalesce(trim(req.get("name")), Db.str(u, "name")))
+            """, new MapSqlParameterSource("un", newUsername).addValue("nm", coalesce(trim(req.get("name")), Db.str(u, "name")))
                 .addValue("em", email).addValue("ph", trim(req.get("phone")))
                 .addValue("dp", trim(req.get("department"))).addValue("ps", trim(req.get("position")))
                 .addValue("hd", trim(req.get("hireDate"))).addValue("id", id));
@@ -169,6 +181,15 @@ public class UserAdminService {
                        token_version = token_version + 1 WHERE id = :id
                 """, new MapSqlParameterSource("id", id));
         } else {
+            if ("ACTIVE".equals(status)) {
+                db.update("""
+                    UPDATE users SET status = 'ACTIVE', resigned_at = NULL, balance_frozen = 0,
+                           token_version = token_version + 1 WHERE id = :id
+                    """, new MapSqlParameterSource("id", id));
+                logs.audit("用户管理", "UPDATE", Db.str(u, "username"), null,
+                        java.util.Map.of("action", "撤销离职/解禁", "reason", reason == null ? "" : reason));
+                return;
+            }
             db.update("""
                 UPDATE users SET status = :st, token_version = token_version + 1,
                        balance_frozen = CASE WHEN :st = 'ACTIVE' THEN 0 ELSE balance_frozen END

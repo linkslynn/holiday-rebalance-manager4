@@ -11,7 +11,12 @@ const showPwd = ref(false)
 const loading = ref(false)
 const err = ref('')
 
-onMounted(() => { if (state.user) router.replace('/dashboard') })
+onMounted(() => {
+  try {
+    const m = sessionStorage.getItem('tx4.authMsg')
+    if (m) { toast(m, 'warn', 5000); sessionStorage.removeItem('tx4.authMsg') }
+  } catch (e) {}
+ if (state.user) router.replace('/dashboard') })
 
 async function submit() {
   err.value = ''
@@ -86,3 +91,12 @@ async function submit() {
     </div>
   </div>
 </template>
+<style>
+.login-feats > div {
+  display: flex; align-items: flex-start; gap: 10px;
+  line-height: 1.65; font-size: var(--fs-sm); color: var(--text-2);
+}
+.login-feats > div + div { margin-top: 12px; }
+.login-feats > div svg { flex: 0 0 auto; margin-top: 2px; color: var(--accent); }
+.login-feats > div span { flex: 1; min-width: 0; }
+</style>

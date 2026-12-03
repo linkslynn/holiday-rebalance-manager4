@@ -1006,6 +1006,10 @@ svg .seg.on { transform: scale(1.045); opacity: 1; filter: brightness(1.12); }
 /* 质疑采纳后作废的行：整行降权，但不能不可读（保留 4.5:1） */
 .table tbody tr.row-void > td {
   opacity: .62;
+}
+/* 删除线只加在关键列（第 3 列起、非操作列），避免整行花掉 */
+/* 备注是作废原因，不划线；操作列不划线 */
+.table tbody tr.row-void > td:nth-child(n+3):not(:last-child):not(:nth-last-child(2)) {
   text-decoration: line-through;
   text-decoration-color: var(--text-3);
   text-decoration-thickness: 1.5px;
@@ -1433,17 +1437,3 @@ tr.row-pulse { animation: rowBreath 900ms ease-in-out 3; }
 .ap-table td .cell-sub { margin-top: 4px; font-size: 11px; color: var(--text-2); line-height: 1.4; }
 .ap-table .att-row { align-items: flex-start; }
 .ap-table input[readonly] { background: var(--surface-3); color: var(--text-2); cursor: not-allowed; }
-
-
-
-/* ===== block ===== */
-
-
-  html,body{margin:0;height:100%;background:#111;color:#ddd;font-family:system-ui,sans-serif}
-  .bar{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:#1c1f24;border-bottom:1px solid #333;font-size:13px}
-  .bar b{color:#B5FF58}
-  .wrap{position:relative;height:calc(100% - 44px)}
-  embed.pdf-view{width:100%;height:100%;border:0;background:#fff;display:block}
-  .wm{position:absolute;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;
-      font-size:46px;font-weight:700;color:rgba(120,140,160,.14);transform:rotate(-28deg);white-space:nowrap;
-      text-transform:uppercase;letter-spacing:4px}

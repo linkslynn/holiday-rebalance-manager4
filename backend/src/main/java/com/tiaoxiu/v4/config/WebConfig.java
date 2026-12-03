@@ -1,6 +1,8 @@
 package com.tiaoxiu.v4.config;
 
 import com.tiaoxiu.v4.security.JwtFilter;
+import com.tiaoxiu.v4.security.PermInterceptor;
+import com.tiaoxiu.v4.security.RateLimitInterceptor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -14,6 +16,12 @@ public class WebConfig implements WebMvcConfigurer {
     @Value("${app.cors.allowed-origins}")
     private String origins;
 
+    private final com.tiaoxiu.v4.service.PermissionService perms;
+
+    public WebConfig(com.tiaoxiu.v4.service.PermissionService perms) {
+        this.perms = perms;
+    }
+
     @Bean
     public BCryptPasswordEncoder passwordEncoder() { return new BCryptPasswordEncoder(); }
 
@@ -23,6 +31,12 @@ public class WebConfig implements WebMvcConfigurer {
         bean.addUrlPatterns("/api/*");
         bean.setOrder(1);
         return bean;
+    }
+
+    @Override
+    public void addInterceptors(org.springframework.web.servlet.config.annotation.InterceptorRegistry registry) {
+        registry.addInterceptor(new RateLimitInterceptor()).addPathPatterns("/api/**");
+        registry.addInterceptor(new PermInterceptor(perms)).addPathPatterns("/api/**");
     }
 
     @Override

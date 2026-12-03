@@ -1,0 +1,171 @@
+[
+  {
+    "route": "#/dashboard",
+    "ok": true,
+    "info": {
+      "title": "晚上好，系统管理员",
+      "cards": 7,
+      "rows": 5,
+      "empty": "",
+      "loading": false,
+      "hash": "#/dashboard"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/approval",
+    "ok": true,
+    "info": {
+      "title": "审批中心",
+      "cards": 1,
+      "rows": 2,
+      "empty": "",
+      "loading": false,
+      "hash": "#/approval"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/ledger-overtime",
+    "ok": true,
+    "info": {
+      "title": "加班台账",
+      "cards": 1,
+      "rows": 20,
+      "empty": "",
+      "loading": false,
+      "hash": "#/ledger-overtime"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/ledger-leave",
+    "ok": true,
+    "info": {
+      "title": "调休台账",
+      "cards": 1,
+      "rows": 20,
+      "empty": "",
+      "loading": false,
+      "hash": "#/ledger-leave"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/all-staff",
+    "ok": true,
+    "info": {
+      "title": "调休总览",
+      "cards": 4,
+      "rows": 19,
+      "empty": "",
+      "loading": false,
+      "hash": "#/all-staff"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/stats",
+    "ok": true,
+    "info": {
+      "title": "统计分析",
+      "cards": 8,
+      "rows": 1,
+      "empty": "",
+      "loading": false,
+      "hash": "#/stats"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/holiday",
+    "ok": true,
+    "info": {
+      "title": "节假日日历",
+      "cards": 1,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": "#/holiday"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/users",
+    "ok": true,
+    "info": {
+      "title": "用户管理",
+      "cards": 1,
+      "rows": 20,
+      "empty": "",
+      "loading": false,
+      "hash": "#/users"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/config",
+    "ok": true,
+    "info": {
+      "title": "角色与权限",
+      "cards": 3,
+      "rows": 122,
+      "empty": "",
+      "loading": false,
+      "hash": "#/config"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/audit",
+    "ok": true,
+    "info": {
+      "title": "审计日志",
+      "cards": 1,
+      "rows": 20,
+      "empty": "",
+      "loading": false,
+      "hash": "#/audit"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/syslog",
+    "ok": true,
+    "info": {
+      "title": "系统日志",
+      "cards": 1,
+      "rows": 20,
+      "empty": "",
+      "loading": false,
+      "hash": "#/syslog"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/messages",
+    "ok": true,
+    "info": {
+      "title": "消息",
+      "cards": 1,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": "#/messages"
+    },
+    "errors": []
+  },
+  {
+    "route": "#/profile",
+    "ok": true,
+    "info": {
+      "title": "个人中心",
+      "cards": 3,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": "#/profile"
+    },
+    "errors": []
+  }
+]

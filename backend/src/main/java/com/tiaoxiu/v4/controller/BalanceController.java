@@ -1,5 +1,7 @@
 package com.tiaoxiu.v4.controller;
 
+
+import com.tiaoxiu.v4.common.BizException;
 import com.tiaoxiu.v4.common.Ctx;
 import com.tiaoxiu.v4.common.R;
 import com.tiaoxiu.v4.service.BalanceService;
@@ -26,7 +28,7 @@ public class BalanceController {
     @GetMapping("/staff")
     public R staff(@RequestParam(required = false) String dept,
                    @RequestParam(required = false) String position) {
-        if (!Ctx.get().isManagerSide()) return R.fail(403, "无权限查看全员余额");
+        if (!Ctx.get().isManagerSide()) throw new BizException(403, "无权限查看全员余额");
         List<Map<String, Object>> rows = service.allStaff(dept, position, true);
         double total = rows.stream().mapToDouble(r -> ((Number) r.get("balance")).doubleValue()).sum();
         return R.ok(Map.of("rows", rows, "totalBalance", Math.round(total * 100) / 100.0));

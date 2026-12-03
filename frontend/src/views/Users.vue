@@ -108,9 +108,9 @@ async function resetPwd() {
           </select>
           <select v-model="f.status" class="select" style="width:130px" @change="page = 1; load()">
             <option value="ALL">全部状态</option>
-            <option value="ACTIVE">正常</option>
-            <option value="DISABLED">已禁用</option>
-            <option value="RESIGNED">已离职</option>
+            <option value="ACTIVE">启用</option>
+            <option value="DISABLED">禁用</option>
+            <option value="RESIGNED">离职</option>
           </select>
           <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
         </div>
@@ -129,21 +129,21 @@ async function resetPwd() {
               <td class="sm muted">{{ r.email || '—' }}</td>
               <td>
                 <span class="tag" :class="r.status === 'ACTIVE' ? 'tag-ok' : r.status === 'DISABLED' ? 'tag-warn' : 'tag-neutral'">
-                  {{ r.status === 'ACTIVE' ? '正常' : r.status === 'DISABLED' ? '已禁用' : '已离职' }}
+                  {{ r.status === 'ACTIVE' ? '启用' : r.status === 'DISABLED' ? '禁用' : '离职' }}
                 </span>
               </td>
               <td>
                 <div class="row-actions">
                   <button class="ibtn" title="编辑" @click="openEdit(r)"><Icon name="edit" :size="15" /></button>
-                  <button class="ibtn" title="重置密码" @click="pwdTarget = r"><Icon name="key" :size="15" /></button>
+                  <button class="ibtn" title="重置密码" @click="pwdTarget = r"><Icon name="padlock" :size="15" /></button>
                   <button v-if="r.status === 'ACTIVE'" class="ibtn danger" title="禁用" @click="setStatus(r, 'DISABLED')">
-                    <Icon name="lock" :size="15" />
+                    <Icon name="userBan" :size="16" />
                   </button>
                   <button v-else-if="r.status === 'DISABLED'" class="ibtn" title="解禁" @click="setStatus(r, 'ACTIVE')">
-                    <Icon name="unlock" :size="15" />
+                    <Icon name="userCheck" :size="16" />
                   </button>
-                  <button v-if="r.status !== 'RESIGNED'" class="ibtn danger" title="离职" @click="setStatus(r, 'RESIGNED')">
-                    <Icon name="logout" :size="15" />
+                  <button v-if="r.status !== 'RESIGNED'" class="ibtn danger" title="办理离职" @click="setStatus(r, 'RESIGNED')">
+                    <Icon name="resign" :size="16" />
                   </button>
                 </div>
               </td>
@@ -160,7 +160,8 @@ async function resetPwd() {
       <div class="form-row">
         <div class="form-item">
           <label class="form-label"><span class="req">*</span>账号</label>
-          <input v-model="form.username" class="input" :disabled="!!editId" placeholder="登录账号，创建后不可改" />
+          <input v-model="form.username" class="input" placeholder="登录账号：字母/数字/下划线，3-32 位" maxlength="32" />
+            <div v-if="editId" class="form-tip">修改账号后该用户需用新账号登录，当前会话会失效</div>
         </div>
         <div class="form-item">
           <label class="form-label"><span class="req">*</span>姓名</label>

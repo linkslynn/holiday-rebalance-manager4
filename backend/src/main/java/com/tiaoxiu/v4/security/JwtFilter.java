@@ -79,6 +79,12 @@ public class JwtFilter extends OncePerRequestFilter {
             Set<String> roles = new HashSet<>(roleList);
             Ctx.set(new Ctx.User(uid, Db.str(u, "username"), Db.str(u, "name"), Db.str(u, "email"),
                     Db.str(u, "department"), Db.str(u, "position"), roles));
+            // 滑动续期：剩余不足约 2 小时则换发新令牌，前端收到后自动替换
+            if (jwt.shouldRenew(c)) {
+                String fresh = jwt.issue(uid, Db.str(u, "username"), Db.str(u, "name"), roleList, tv);
+                res.setHeader("X-Refresh-Token", fresh);
+                res.setHeader("Access-Control-Expose-Headers", "X-Refresh-Token");
+            }
             chain.doFilter(req, res);
         } catch (Exception e) {
             log.debug("鉴权失败: {}", e.getMessage());

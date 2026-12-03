@@ -1,15 +1,21 @@
 /* =========================================================================
-   布局修正层（覆盖 proto.css 的固定像素布局）
-   目标：浏览器缩放 / 窗口拉伸时，侧栏、表格、图表、栅格全部跟随，不出现"内容被切掉"
+   自适应布局层（v1.01 重写）
+   目标：不同缩放比、不同窗口宽度、深浅色主题下都"完整展示、按比例缩放"，
+        不隐藏列、不裁切内容；窄屏靠容器滚动而不是压缩到看不清。
    ========================================================================= */
 
+/* ---------------- 流体尺寸令牌 ---------------- */
 :root {
-  --sidebar-w: clamp(200px, 15.5vw, 232px);
-  --content-pad: clamp(14px, 1.6vw, 26px);
-  --header-h: 64px;
+  --sidebar-w: clamp(196px, 14.5vw, 232px);
+  --content-pad: clamp(12px, 1.25vw, 26px);
+  --header-h: clamp(56px, 4.4vw, 64px);
+  --gap-fluid: clamp(10px, 1vw, 16px);
 }
 
-/* ---- 用 flex + sticky 取代 fixed + margin-left 的双重定位 ---- */
+/* 正文与常用字号随视口轻微浮动，避免 125%/150% 缩放下行高错位 */
+body { font-size: clamp(13px, 0.18vw + 12.2px, 14px); }
+
+/* ---------------- 骨架 ---------------- */
 .layout {
   display: flex;
   min-height: 100vh;
@@ -48,142 +54,266 @@
 .content {
   padding: var(--content-pad);
   min-width: 0;
-  overflow-x: hidden;
+  /* clip 不产生滚动容器，保证 .table-foot 的 sticky 相对视口生效 */
+  overflow-x: clip;
 }
 
-/* ---- 表格：容器内横向滚动，表头吸附，不让页面整体被撑宽 ---- */
+/* ---------------- 卡片与统计区 ---------------- */
+.card, .stat-card { max-width: 100%; }
+
+/* 自适应列：容器窄时自动降列，永远不横向溢出 */
+.stat-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: var(--gap-fluid);
+}
+.chart-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: var(--gap-fluid);
+}
+
+/* 电量卡片：窄容器自动纵向堆叠，数字用 clamp 缩放，单位不换行 */
+.hero-battery { grid-column: span 2; }
+.hero-battery .battery-content {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(8px, 1.2vw, 18px);
+  padding: 0 clamp(12px, 1.6vw, 22px);
+  height: auto;
+  min-height: 100%;
+  align-items: center;
+}
+.hero-battery .battery-side { flex: 1 1 clamp(64px, 9vw, 96px); min-width: 0; }
+.hero-battery .battery-center { flex: 2 1 clamp(120px, 20vw, 260px); min-width: 0; }
+.hero-battery .battery-pct { font-size: clamp(20px, 2.6vw, 34px); line-height: 1.1; }
+.hero-battery .hero-num {
+  font-size: clamp(22px, 3vw, 38px);
+  line-height: 1.15;
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+.hero-battery .hero-num .unit, .hero-battery .hero-num span { white-space: nowrap; }
+.hero-battery .battery-shell { height: auto; min-height: clamp(112px, 9vw, 132px); }
+
+/* 普通统计卡数字：数字与单位同行，折断时也不把单位甩到下一行 */
+.stat-num {
+  font-size: clamp(22px, 2.4vw, 32px);
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+  flex-wrap: nowrap;
+}
+.stat-num .unit { margin-left: 0; }
+
+/* ---------------- 表格 ---------------- */
 .table-wrap {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
   max-width: 100%;
 }
-.table { min-width: 100%; width: 100%; }
-.table.scrollable { min-width: 720px; }
+.table { width: 100%; min-width: 100%; }
+/* 数据列多的台账：保留全部列，靠容器横向滚动，不压缩 */
+.table.keep-cols { min-width: 880px; }
 
-/* ---- 图表：SVG 一律随容器缩放 ---- */
-.chart-box svg,
-.card svg.line-chart,
-.card svg.bar-chart,
-.card svg.donut-chart {
-  width: 100%;
-  height: auto;
-  display: block;
-  max-width: 100%;
+/* 窄屏下把第一列（员工/日期）吸附，横向滚动时不丢上下文 */
+@media (max-width: 1180px) {
+  .table.keep-cols th:first-child,
+  .table.keep-cols td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 2;
+    background: var(--surface);
+    box-shadow: 1px 0 0 var(--line);
+  }
+  .table.keep-cols tbody tr:nth-child(even) td:first-child { background: var(--surface-3); }
 }
 
-/* ---- 栅格自适应（补上 1100px 以下的缺口） ---- */
-.stat-grid { grid-template-columns: repeat(auto-fit, minmax(clamp(180px, 18vw, 240px), 1fr)); }
-.chart-grid { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
-.form-row { flex-wrap: wrap; }
-.form-row > .form-item { min-width: min(160px, 100%); }
+/* 分页条常驻可见（长表格滚到底也能翻页） */
+.table-foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 3;
+  background: var(--surface);
+  backdrop-filter: blur(6px);
+}
 
-/* ---- 移动端抽屉 ---- */
+/* ---------------- 图表 ---------------- */
+.chart-box { padding: var(--sp-2) var(--sp-4) 0; overflow: hidden; }
+.chart-box svg, .chart-scroll svg { display: block; width: 100%; height: auto; max-width: 100%; }
+
+/* 超过 10 个分类时横向滚动，每个分类保持最小可读宽度 */
+.chart-scroll { overflow-x: auto; overflow-y: hidden; -webkit-overflow-scrolling: touch; padding-bottom: 10px; }
+.chart-scroll svg { width: 100%; min-width: var(--chart-min-width, 640px); }
+
+/* 图表全屏：铺满视口，便于看密集标签 */
+.chart-fullscreen {
+  position: fixed;
+  inset: 0;
+  z-index: 800;
+  background: var(--bg);
+  padding: clamp(16px, 2vw, 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  overflow: auto;
+}
+.chart-fullscreen .cf-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.chart-fullscreen .cf-body { flex: 1; min-height: 0; display: flex; align-items: center; }
+
+/* ---------------- 页头 / 筛选 ------------ */
+.page-head { gap: var(--gap-fluid); }
+.page-title { font-size: clamp(18px, 1.6vw, 24px); }
+.page-desc { max-width: 100%; }
+.page-actions { flex-wrap: wrap; }
+.filter-row { gap: var(--gap-fluid); }
+.filter-row .input, .filter-row .select { max-width: 100%; }
+
+/* ---------------- 弹窗 ---------------- */
+.dialog, .dialog.wide, .dialog.xwide, .dialog.xxwide {
+  width: min(var(--dialog-w, 520px), calc(100vw - 32px));
+  max-width: calc(100vw - 32px);
+  max-height: min(88vh, 900px);
+}
+.dialog.wide { --dialog-w: 760px; }
+.dialog.xwide { --dialog-w: 1080px; }
+.dialog.xxwide { --dialog-w: 1180px; }
+.drawer { width: min(480px, 100vw); }
+
+/* ---------------- 导航抽屉 ---------------- */
 .nav-toggle { display: none; }
 .nav-mask { display: none; }
 
 @media (max-width: 1080px) {
   :root { --content-pad: 16px; }
-  .sidebar { width: 208px; flex-basis: 208px; }
-  .logo { padding: 0 14px; }
+  .hero-battery { grid-column: span 1; }
 }
 
 @media (max-width: 900px) {
-  :root { --content-pad: 14px; }
+  :root { --content-pad: 14px; --sidebar-w: 248px; }
   .nav-toggle {
-    display: inline-flex;
-    align-items: center;
-    justify-content: center;
-    width: 36px; height: 36px;
-    border-radius: var(--r-2);
-    border: 1px solid var(--line);
-    background: var(--surface-3);
-    color: var(--text);
-    cursor: pointer;
-    flex: 0 0 36px;
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 36px; height: 36px; border-radius: var(--r-2);
+    border: 1px solid var(--line); background: var(--surface-3);
+    color: var(--text); cursor: pointer; flex: 0 0 36px;
   }
   .sidebar {
-    position: fixed;
-    top: 0; left: 0; bottom: 0;
-    width: 248px;
-    flex-basis: 248px;
-    height: 100vh;
+    position: fixed; top: 0; left: 0; bottom: 0;
+    width: var(--sidebar-w); flex-basis: var(--sidebar-w); height: 100vh;
     transform: translateX(-100%);
     transition: transform var(--dur-3) var(--ease-out);
-    box-shadow: var(--shadow-pop);
-    z-index: 90;
+    box-shadow: var(--shadow-pop); z-index: 90;
   }
   .sidebar.open { transform: translateX(0); }
   .nav-mask {
-    display: block;
-    position: fixed;
-    inset: 0;
-    background: var(--mask);
-    z-index: 80;
-    opacity: 0;
-    pointer-events: none;
-    transition: opacity var(--dur-3);
+    display: block; position: fixed; inset: 0; background: var(--mask);
+    z-index: 80; opacity: 0; pointer-events: none; transition: opacity var(--dur-3);
   }
   .nav-mask.show { opacity: 1; pointer-events: auto; }
   .main { margin-left: 0; }
   .header { padding: 0 12px; }
-  .breadcrumb span:first-child,
-  .breadcrumb span:nth-child(2) { display: none; }
+  .breadcrumb span:first-child, .breadcrumb span:nth-child(2) { display: none; }
   .balance-pill { display: none; }
+  .chart-grid, .stat-grid { grid-template-columns: 1fr; }
+  .hero-battery { grid-column: span 1; }
 }
 
 @media (max-width: 640px) {
-  .stat-grid { grid-template-columns: 1fr; }
-  .user-chip .name { display: none; }
-  .page-head { gap: 10px; }
-  .page-title { font-size: 20px; }
+  .page-title { font-size: 19px; }
   .card-body { padding: 14px; }
   .card-body.tight { padding: 10px 14px 14px; }
-  .dialog, .dialog.wide, .dialog.xwide, .dialog.xxwide {
-    width: calc(100vw - 24px) !important;
-    max-width: calc(100vw - 24px) !important;
-    max-height: 88vh;
-  }
+  .user-chip .name { display: none; }
+  .header-right { gap: 6px; }
+  .filter-row > * { flex: 1 1 140px; min-width: 0; }
+  .filter-row .search-box { flex: 1 1 100%; }
+  .filter-row .search-box .input { width: 100% !important; }
+  .table-foot { flex-direction: column; align-items: stretch; gap: 8px; }
+  .pager { justify-content: center; flex-wrap: wrap; }
 }
 
-/* ---- 缩放时不出现横向抖动 ---- */
-html, body { max-width: 100%; overflow-x: hidden; }
+/* ---------------- 防御性规则 ---------------- */
+html, body { max-width: 100%; }
 * { min-width: 0; }
-.card, .stat-card { max-width: 100%; }
 img, svg { max-width: 100%; }
-
-/* ---- 长文本不撑破单元格 ---- */
 .table td { word-break: break-word; }
 .note-col, .ellipsis { overflow: hidden; text-overflow: ellipsis; }
 
-/* ---- 移动端弹窗/抽屉 ---- */
-.drawer { width: min(480px, 100vw); }
-
-/* =========================================================================
-   原型未定义、但 4.0 组件复用的补充类（保持与原型视觉一致）
-   ========================================================================= */
+/* 组件补充类（原型未定义） */
 .xs { font-size: var(--fs-xs); }
-.stat-num {
-  font-family: var(--font-num);
-  font-size: var(--fs-num-lg);
-  font-weight: 700;
-  letter-spacing: -.5px;
-  line-height: 1.1;
-  margin: var(--sp-2) 0 4px;
-  font-variant-numeric: tabular-nums;
-  position: relative;
-  z-index: 1;
-}
-.stat-num .unit { font-size: var(--fs-sm); color: var(--text-3); margin-left: 4px; font-weight: 500; }
-.stat-trend { font-size: var(--fs-xs); position: relative; z-index: 1; }
 .tag-ok { background: var(--accent-dim); color: var(--accent-text); }
 .menu-badge {
-  margin-left: auto;
-  min-width: 20px; height: 18px; padding: 0 6px;
+  margin-left: auto; min-width: 20px; height: 18px; padding: 0 6px;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: var(--r-full);
-  background: var(--danger-dim); color: var(--danger);
+  border-radius: var(--r-full); background: var(--danger-dim); color: var(--danger);
   font-size: 11px; font-weight: 600;
 }
 .dialog-desc { font-size: var(--fs-sm); color: var(--text-2); margin-bottom: var(--sp-4); line-height: 1.7; }
-.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--sp-4); }
+.grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--gap-fluid); }
 .card-title .card-sub { font-weight: 400; }
+
+/* ---------------- v1.02 细节修正 ---------------- */
+/* 表头固定：滚动时列名始终可见 */
+.table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  background: var(--surface);
+  box-shadow: inset 0 -1px 0 var(--line);
+}
+
+/* 斑马纹降到 3%，避免被误认为选中态（深色主题同样适用） */
+.table tbody tr:nth-child(even) td { background: color-mix(in srgb, var(--text) 3%, transparent); }
+.table tbody tr:hover td { background: var(--surface-3); }
+
+/* 图表全屏：内容居中、铺满可用宽度 */
+.chart-fullscreen .cf-body { justify-content: center; }
+.chart-fullscreen .bc-wrap { width: 100%; max-width: 1600px; margin: 0 auto; }
+.chart-fullscreen .chart-scroll { overflow-x: hidden; }
+.chart-fullscreen .chart-scroll svg { min-width: 0 !important; width: 100% !important; }
+.chart-fullscreen .chart-tip { z-index: 30; }
+
+/* 悬浮提示层级，避免被卡片裁切 */
+.tip-body { z-index: 120; }
+
+/* 弹窗底部操作区：独立分层，避免浮在正文上 */
+.dialog-foot {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; justify-content: flex-end; gap: 10px;
+  padding: 12px 20px; margin-top: 12px;
+  background: var(--surface); border-top: 1px solid var(--line);
+}
+.dialog-body { padding-bottom: 4px; }
+.dialog textarea.input { resize: vertical; min-height: 84px; line-height: 1.6; }
+
+/* 录入表单统一栅格：管理员台账与员工补录同一版式 */
+.entry-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 14px; }
+@media (max-width: 1200px) { .entry-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 760px) { .entry-grid { grid-template-columns: 1fr; } }
+
+/* 排序箭头：默认隐藏，hover 才出现；已排序列常显方向 */
+.sort-ind { opacity: 0 !important; transition: opacity .12s; }
+.sortable:hover .sort-ind { opacity: .65 !important; }
+.sort-ind.on { opacity: 1 !important; color: var(--accent) !important; }
+
+/* 列配置：隐藏部门列（第 2 列） */
+.table.hide-dept th:nth-child(2), .table.hide-dept td:nth-child(2) { display: none; }
+.col-toggle {
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  font-size: var(--fs-xs); color: var(--text-2); user-select: none;
+}
+.col-toggle input { accent-color: var(--accent); }
+
+/* 回溯原单：三次呼吸（0.5s 一次） */
+@keyframes flashRow {
+  0%, 100% { background: transparent; }
+  50% { background: var(--accent-dim); box-shadow: inset 0 0 0 2px var(--accent); }
+}
+tr.flash-row > td { animation: flashRow .5s ease-in-out 3; }
+.src-tag {
+  display: inline-block; margin-right: 6px; padding: 0 6px; height: 18px; line-height: 18px;
+  border-radius: 9px; font-size: 11px; cursor: pointer;
+  background: var(--accent-dim); color: var(--accent-text); text-decoration: none;
+}
+.src-tag:hover { background: var(--accent); color: var(--accent-ink); }

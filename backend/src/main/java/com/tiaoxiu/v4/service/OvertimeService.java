@@ -20,15 +20,17 @@ public class OvertimeService {
     private final ConfigService cfg;
     private final BalanceService balance;
     private final LogService logs;
+    private final AttachmentService attachments;
 
     public OvertimeService(Db db, RuleService rule, HolidayService holidays, ConfigService cfg,
-                           BalanceService balance, LogService logs) {
+                           BalanceService balance, LogService logs, AttachmentService attachments) {
         this.db = db;
         this.rule = rule;
         this.holidays = holidays;
         this.cfg = cfg;
         this.balance = balance;
         this.logs = logs;
+        this.attachments = attachments;
     }
 
     public static final int MAX_BATCH = 5;
@@ -63,12 +65,36 @@ public class OvertimeService {
                 """
                 SELECT o.id, o.biz_no, o.user_id, u.name, u.username, u.department, u.position,
                        o.overtime_date, o.day_type, o.holiday_name, o.start_time, o.end_time, o.cross_day,
-                       o.clock_time, o.raw_hours, o.ratio, o.converted_hours, o.mode, o.source, o.status,
+                       o.clock_time, o.raw_hours, o.deducted_hours, o.ratio, o.converted_hours,
+                       o.mode, o.calc_mode, o.source, o.origin, o.appeal_id AS appealId, o.dispute_id AS disputeId, o.status,
                        o.remark, o.void_reason, o.created_at, o.updated_at,
                        op.name AS operator
-                """ + base + " ORDER BY o.overtime_date DESC, o.id DESC",
+                """ + base + " ORDER BY " + orderBy(f, "o", "u") + ", o.id DESC",
                 p, page, size);
     }
+
+    /** 排序白名单：字段名不拼进 SQL，只做映射，避免注入。 */
+    /** 排序白名单：支持 sort=a,b 双列组合，字段名只做映射，不拼 SQL。 */
+    static String orderBy(Map<String, Object> f, String alias, String userAlias) {
+        String[] keys = (str(f, "sort") == null ? "" : str(f, "sort")).split(",");
+        String[] dirs = (str(f, "order") == null ? "" : str(f, "order")).split(",");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(keys.length, 2); i++) {
+            String col = switch (keys[i].trim()) {
+                case "date" -> alias + ".overtime_date";
+                case "name" -> userAlias + ".name";
+                case "hours" -> alias + ".raw_hours";
+                case "converted" -> alias + ".converted_hours";
+                case "created" -> alias + ".created_at";
+                default -> alias + ".overtime_date";
+            };
+            String dir = (i < dirs.length && "asc".equalsIgnoreCase(dirs[i].trim())) ? "ASC" : "DESC";
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(col).append(" ").append(dir);
+        }
+        return sb.length() == 0 ? alias + ".overtime_date DESC" : sb.toString();
+    }
+
 
     public Map<String, Object> get(long id) {
         Map<String, Object> r = db.one("""
@@ -79,9 +105,16 @@ public class OvertimeService {
         return r;
     }
 
+    /** 导出用：按筛选条件返回全部行（不分页）。 */
+    public List<Map<String, Object>> exportRows(Map<String, Object> f) {
+        Map<String, Object> q = new HashMap<>(f);
+        q.remove("page"); q.remove("size");
+        return query(q, 1, 100000, Ctx.get().isManagerSide() ? null : Ctx.get().id()).rows();
+    }
+
     // ---------------- 写入 ----------------
     public record OtReq(Long userId, String date, String mode, String start, String end,
-                        String clock, Double convertedHours, String remark, Long appealId) {}
+                        String clock, Double convertedHours, String remark, Long appealId, String calcMode) {}
 
     /** 校验并返回归一化后的入库字段；出错抛 BizException（前端即时校验同口径）。 */
     public Map<String, Object> prepare(OtReq r) {
@@ -97,7 +130,12 @@ public class OvertimeService {
         if (!"ACTIVE".equals(Db.str(u, "status")))
             throw new BizException("该账号当前状态（" + ("RESIGNED".equals(Db.str(u, "status")) ? "已离职" : "已禁用") + "）不可录入数据");
 
+        if (r.mode() == null || r.mode().isBlank())
+            throw new BizException("请选择模式（加班转休 / 其他转休）");
+        if (r.calcMode() == null || r.calcMode().isBlank())
+            throw new BizException("请选择计算模式（自动扣除休息 / 标准不扣除）");
         String mode = "MANUAL".equals(r.mode()) ? "MANUAL" : "OVERTIME";
+        String calcMode = RuleService.STANDARD.equalsIgnoreCase(r.calcMode()) ? RuleService.STANDARD : RuleService.AUTO;
         String dayType = holidays.dayType(d);
         double ratio = holidays.ratio(r.date(), cfg.num("leave.ratio.workday", 0.5), cfg.num("leave.ratio.rest", 1));
 
@@ -107,6 +145,7 @@ public class OvertimeService {
         out.put("dayType", dayType);
         out.put("holidayName", holidays.holidayName(d));
         out.put("mode", mode);
+        out.put("calcMode", calcMode);
         out.put("remark", r.remark());
 
         if ("MANUAL".equals(mode)) {
@@ -117,13 +156,21 @@ public class OvertimeService {
             out.put("clock", null);
             out.put("crossDay", 0);
             out.put("rawHours", 0);
+            out.put("deducted", 0);
             out.put("ratio", null);
             out.put("converted", BalanceService.round(r.convertedHours()));
             return out;
         }
 
-        RuleService.Span sp = rule.overtimeSpan(r.start(), r.end(), r.date());
+        if (r.clock() == null || r.clock().isBlank())
+            throw new BizException("请填写打卡时间");
+        if (!RuleService.halfHour(r.start()) || !RuleService.halfHour(r.end()))
+            throw new BizException("开始/结束时间以 30 分钟为一跳（如 18:30、21:00），请调整");
+        RuleService.Span sp = rule.overtimeSpan(r.start(), r.end(), r.date(), calcMode);
         if (!sp.ok()) throw new BizException(sp.err());
+        // 标准模式：不扣除休息时段，需在备注里说明"休息时间未休息仍在岗"
+        if (RuleService.STANDARD.equals(calcMode) && (r.remark() == null || r.remark().isBlank()))
+            throw new BizException("标准模式按区间总时长计算，必须在备注中说明休息时间未休息的原因");
         if (r.clock() != null && !r.clock().isBlank() && RuleService.tmin(r.clock()) == Integer.MIN_VALUE)
             throw new BizException("打卡时间格式不正确");
 
@@ -131,19 +178,53 @@ public class OvertimeService {
         out.put("end", LocalTime.parse(pad(r.end())));
         out.put("clock", r.clock() == null || r.clock().isBlank() ? null : LocalTime.parse(pad(r.clock())));
         out.put("crossDay", sp.cross() ? 1 : 0);
-        out.put("rawHours", BalanceService.round(sp.hours()));
+        out.put("rawHours", sp.rawHours());
+        out.put("deducted", sp.deducted());
         out.put("ratio", ratio);
         out.put("converted", BalanceService.round(sp.hours() * ratio));
-        out.put("spanNote", rule.crossNote(sp, r.end(), r.date()));
+        out.put("spanNote", (rule.deductNote(sp, calcMode) + " " + rule.crossNote(sp, r.end(), r.date())).trim());
         return out;
+    }
+
+    /** 是否存在同员工同日同起始时间的正常记录。 */
+    public boolean isDuplicated(Long userId, String date, String start) {
+        if (userId == null || date == null || start == null || start.isBlank()) return false;
+        long n = db.count("""
+            SELECT COUNT(*) FROM overtime_records
+            WHERE user_id = :uid AND overtime_date = :d AND start_time = :st AND status = 'NORMAL'
+            """, new MapSqlParameterSource("uid", userId).addValue("d", date)
+                .addValue("st", LocalTime.parse(pad(start))));
+        return n > 0;
+    }
+
+    /** 提交前置校验：正式台账 + 在途补录，任一条重复即拒绝（P1-02）。 */
+    public void assertNotDuplicated(Long userId, String date, String start) {
+        if (isDuplicated(userId, date, start))
+            throw new BizException("与原记录重复：该员工当天同一开始时间已有正式加班记录，"
+                    + "如认为原记录有误，请在「我的加班」中对该记录提出疑问");
+        if (userId == null || date == null || start == null || start.isBlank()) return;
+        long pending = db.count("""
+            SELECT COUNT(*) FROM appeals
+            WHERE user_id = :uid AND kind = 'OT' AND status = 'PENDING'
+              AND JSON_UNQUOTE(JSON_EXTRACT(payload, '$.date')) = :d
+              AND LEFT(JSON_UNQUOTE(JSON_EXTRACT(payload, '$.start')), 5) = :st
+            """, new MapSqlParameterSource("uid", userId).addValue("d", date)
+                .addValue("st", start.length() > 5 ? start.substring(0, 5) : start));
+        if (pending > 0)
+            throw new BizException("你已提交过同一时段的补录申请，正在审批中，请勿重复提交");
     }
 
     @Transactional
     public Map<String, Object> create(OtReq r, String source) {
+        return create(r, source, java.util.List.of());
+    }
+
+    public Map<String, Object> create(OtReq r, String source, java.util.List<Long> attIds) {
         Map<String, Object> v = prepare(r);
         checkDuplicate((Long) v.get("userId"), ((LocalDate) v.get("date")).toString(), v.get("start"));
         String bizNo = nextBizNo((LocalDate) v.get("date"), "OT");
         Long id = insertRow(v, bizNo, source == null ? "ADMIN" : source, r.appealId());
+        if (attIds != null && !attIds.isEmpty()) attachments.bind("OVERTIME", id, attIds);
         balance.append((Long) v.get("userId"), "EARN", (Double) v.get("converted"), "OT", bizNo, id,
                 (String) v.get("remark"));
         logs.audit("加班记录", "CREATE", bizNo, null, rowSnapshot(id));
@@ -169,6 +250,10 @@ public class OvertimeService {
 
     @Transactional
     public Map<String, Object> update(long id, OtReq r) {
+        return update(id, r, java.util.List.of());
+    }
+
+    public Map<String, Object> update(long id, OtReq r, java.util.List<Long> attIds) {
         Map<String, Object> old = get(id);
         if ("VOID".equals(Db.str(old, "status"))) throw new BizException("已作废记录不可修改，请先还原");
         Map<String, Object> before = rowSnapshot(id);
@@ -177,11 +262,12 @@ public class OvertimeService {
         db.update("""
             UPDATE overtime_records SET user_id = :uid, overtime_date = :d, day_type = :dt, holiday_name = :hn,
                    start_time = :st, end_time = :en, cross_day = :cd, clock_time = :ck,
-                   raw_hours = :raw, ratio = :ratio, converted_hours = :conv, mode = :mode, remark = :rm,
-                   dedupe_key = :dk
+                   raw_hours = :raw, deducted_hours = :ded, ratio = :ratio, converted_hours = :conv,
+                   mode = :mode, calc_mode = :cm, remark = :rm, dedupe_key = :dk
             WHERE id = :id
             """, params(v).addValue("id", id).addValue("dk", dedupeKey((Long) v.get("userId"),
                 ((LocalDate) v.get("date")).toString(), v.get("start"))));
+        if (attIds != null && !attIds.isEmpty()) attachments.bind("OVERTIME", id, attIds);
         double delta = BalanceService.round((Double) v.get("converted") - Db.num(old, "convertedHours"));
         balance.append((Long) v.get("userId"), "ADJUST", delta, "OT", Db.str(old, "bizNo"), id,
                 "修改记录（折算 " + Db.num(old, "convertedHours") + " → " + v.get("converted") + "）");
@@ -251,10 +337,11 @@ public class OvertimeService {
         return db.insert("""
             INSERT INTO overtime_records
               (biz_no, user_id, overtime_date, day_type, holiday_name, start_time, end_time, cross_day,
-               clock_time, raw_hours, ratio, converted_hours, mode, source, status, remark, appeal_id,
-               created_by, dedupe_key)
-            VALUES (:bn, :uid, :d, :dt, :hn, :st, :en, :cd, :ck, :raw, :ratio, :conv, :mode, :src, 'NORMAL',
-                    :rm, :apid, :by, :dk)
+               clock_time, raw_hours, deducted_hours, ratio, converted_hours, mode, calc_mode, source, origin,
+               status, remark, appeal_id, created_by, dedupe_key)
+            VALUES (:bn, :uid, :d, :dt, :hn, :st, :en, :cd, :ck, :raw, :ded, :ratio, :conv, :mode, :cm, :src,
+                    CASE :src WHEN 'APPEAL' THEN 1 WHEN 'IMPORT' THEN 2 ELSE 0 END,
+                    'NORMAL', :rm, :apid, :by, :dk)
             """, params(v).addValue("bn", bizNo).addValue("src", source).addValue("apid", appealId)
                 .addValue("by", Ctx.get().id())
                 .addValue("dk", dedupeKey((Long) v.get("userId"), ((LocalDate) v.get("date")).toString(), v.get("start"))));
@@ -271,6 +358,8 @@ public class OvertimeService {
                 .addValue("cd", v.get("crossDay"))
                 .addValue("ck", v.get("clock"))
                 .addValue("raw", v.get("rawHours"))
+                .addValue("ded", v.get("deducted"))
+                .addValue("cm", v.get("calcMode"))
                 .addValue("ratio", v.get("ratio"))
                 .addValue("conv", v.get("converted"))
                 .addValue("mode", v.get("mode"))
@@ -280,7 +369,7 @@ public class OvertimeService {
     private Map<String, Object> rowSnapshot(long id) {
         Map<String, Object> r = db.one("""
             SELECT user_id, overtime_date, day_type, start_time, end_time, clock_time,
-                   raw_hours, ratio, converted_hours, mode, status, remark
+                   raw_hours, deducted_hours, ratio, converted_hours, mode, calc_mode, status, remark
             FROM overtime_records WHERE id = :id
             """, new MapSqlParameterSource("id", id));
         return r;

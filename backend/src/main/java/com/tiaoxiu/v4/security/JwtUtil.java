@@ -39,6 +39,17 @@ public class JwtUtil {
                 .compact();
     }
 
+    /** 令牌剩余有效期（毫秒） */
+    public long remainingMillis(Claims c) {
+        Date exp = c.getExpiration();
+        return exp == null ? 0 : exp.getTime() - System.currentTimeMillis();
+    }
+
+    /** 是否需要在本次请求中续期（剩余不足 1/6 有效期，约 2 小时） */
+    public boolean shouldRenew(Claims c) {
+        return remainingMillis(c) < expireMillis / 6;
+    }
+
     public Claims parse(String token) {
         return Jwts.parser().verifyWith(key).build().parseSignedClaims(token).getPayload();
     }

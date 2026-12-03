@@ -2,174 +2,468 @@
 import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
 import Icon from '../components/Icon.vue'
+import Modal from '../components/Modal.vue'
 import { api } from '../api'
 import { toast } from '../store'
 
+/* ---------------- 角色 ---------------- */
 const roles = ref([])
-const tree = ref([])
 const curRole = ref(null)
-const granted = ref({})      // resourceId -> {view,create,update,delete,export}
-const busy = ref(false)
-const configs = ref([])
+const roleKw = ref('')
 
-const ACTION_LABEL = { view: '查看', create: '新增', update: '修改', delete: '删除/作废', export: '导出' }
+const filteredRoles = computed(() => {
+  const k = roleKw.value.trim().toLowerCase()
+  return k ? roles.value.filter(r => (r.name || '').toLowerCase().includes(k)) : roles.value
+})
 
-async function load() {
+async function loadRoles(keepId) {
   roles.value = await api.get('/roles')
-  tree.value = await api.get('/permissions/tree')
-  configs.value = await api.get('/configs')
-  if (!curRole.value && roles.value.length) await pick(roles.value[0])
-}
-
-async function pick(r) {
+  const id = keepId || curRole.value?.id || roles.value[0]?.id
+  const r = roles.value.find(x => x.id === id) || roles.value[0] || null
   curRole.value = r
-  const rows = await api.get(`/roles/${r.id}/resources`)
-  const m = {}
-  rows.forEach(x => {
-    if (x.canView || x.canCreate || x.canUpdate || x.canDelete || x.canExport) {
-      m[x.resourceId] = {
-        view: !!x.canView, create: !!x.canCreate, update: !!x.canUpdate,
-        delete: !!x.canDelete, export: !!x.canExport
-      }
+  if (r) await loadDetail(r.id)
+}
+
+/* ---------------- 用户 ---------------- */
+const users = ref([])
+const userTotal = ref(0)
+const userKw = ref('')
+
+async function loadUsers() {
+  if (!curRole.value) return
+  const d = await api.get(`/roles/${curRole.value.id}/users`, { keyword: userKw.value || undefined, size: 200 })
+  users.value = d.rows
+  userTotal.value = d.total
+}
+
+/* ---------------- 权限 ---------------- */
+const tree = ref([])
+const grantedIds = ref(new Set())
+
+const grantedTree = computed(() => tree.value
+  .map(m => ({ ...m, children: (m.children || []).filter(c => grantedIds.value.has(c.id)) }))
+  .filter(m => grantedIds.value.has(m.id) || m.children.length))
+
+async function loadPerms() {
+  if (!curRole.value) return
+  const [t, rs] = await Promise.all([
+    api.get('/permissions/tree'),
+    api.get(`/roles/${curRole.value.id}/resources`)
+  ])
+  tree.value = t
+  grantedIds.value = new Set(rs
+    .filter(x => x.canView || x.canCreate || x.canUpdate || x.canDelete || x.canExport)
+    .map(x => x.resourceId))
+}
+
+async function loadDetail(id) {
+  await Promise.all([loadUsers(), loadPerms()])
+}
+
+async function selectRole(r) {
+  curRole.value = r
+  userKw.value = ''
+  await loadDetail(r.id)
+}
+
+/* ---------------- 新增 / 编辑角色 ---------------- */
+const roleModal = ref(false)
+const roleForm = ref({ id: null, name: '', description: '' })
+
+function openCreateRole() {
+  roleForm.value = { id: null, name: '', description: '' }
+  roleModal.value = true
+}
+function openEditRole(r) {
+  roleForm.value = { id: r.id, name: r.name, description: r.description || '' }
+  roleModal.value = true
+}
+async function submitRole() {
+  try {
+    if (!roleForm.value.name.trim()) { toast('请填写角色名称', 'warn'); return }
+    if (roleForm.value.id) {
+      await api.put(`/roles/${roleForm.value.id}`, { name: roleForm.value.name, description: roleForm.value.description })
+      toast('角色已更新')
+      roleModal.value = false
+      await loadRoles(roleForm.value.id)
+    } else {
+      const r = await api.post('/roles', { name: roleForm.value.name, description: roleForm.value.description })
+      toast('角色已创建')
+      roleModal.value = false
+      await loadRoles(r.id)
     }
-  })
-  granted.value = m
-}
-onMounted(load)
-
-function actOf(code) {
-  const i = code.lastIndexOf('.')
-  return i > 0 ? code.slice(i + 1) : 'view'
-}
-
-function toggle(res, key) {
-  const cur = { ...(granted.value[res.id] || {}) }
-  cur[key] = !cur[key]
-  if (cur[key] === false) delete cur[key]
-  granted.value = { ...granted.value, [res.id]: cur }
-}
-
-function isOn(res, key) {
-  return !!(granted.value[res.id] || {})[key]
-}
-
-const readonlyRole = computed(() => curRole.value?.code === 'ADMIN')
-
-async function save() {
-  if (readonlyRole.value) { toast('管理员角色为内置全量权限，不可修改', 'warn'); return }
-  busy.value = true
-  try {
-    const items = Object.entries(granted.value).map(([id, v]) => ({
-      resourceId: Number(id),
-      view: !!v.view, create: !!v.create, update: !!v.update,
-      delete: !!v.delete, export: !!v.export
-    }))
-    await api.put(`/roles/${curRole.value.id}/resources`, { items })
-    toast('权限已保存，前端入口与后端校验同时生效')
-  } catch (e) { toast(e.message, 'danger') } finally { busy.value = false }
-}
-
-async function saveConfig(c) {
-  try {
-    await api.put('/configs/' + c.key, { value: c.value })
-    toast('配置已保存')
   } catch (e) { toast(e.message, 'danger') }
 }
+
+async function removeRole(r) {
+  if (!confirm(`确定删除角色「${r.name}」？`)) return
+  try { await api.del(`/roles/${r.id}`); toast('角色已删除'); await loadRoles() }
+  catch (e) { toast(e.message, 'danger') }
+}
+
+/* ---------------- 分配用户 ---------------- */
+const assignOpen = ref(false)
+const candidates = ref([])
+const picked = ref([])
+const origIds = ref(new Set())
+const candKw = ref('')
+const leftSel = ref([])     // 左侧勾选
+const rightSel = ref([])    // 右侧勾选
+const batchDept = ref('')
+const batchPos = ref('')
+
+async function openAssign() {
+  if (!curRole.value) return
+  assignOpen.value = true
+  candKw.value = ''
+  leftSel.value = []
+  rightSel.value = []
+  batchDept.value = ''
+  batchPos.value = ''
+  const [all, cur] = await Promise.all([
+    api.get(`/roles/${curRole.value.id}/candidates`),
+    api.get(`/roles/${curRole.value.id}/users`, { size: 500 })
+  ])
+  candidates.value = all
+  picked.value = cur.rows
+  origIds.value = new Set(cur.rows.map(u => u.id))
+}
+
+const leftList = computed(() => {
+  const k = candKw.value.trim().toLowerCase()
+  return candidates.value
+    .filter(c => !picked.value.some(p => p.id === c.id))
+    .filter(c => !k || (c.name || '').toLowerCase().includes(k) || (c.username || '').toLowerCase().includes(k))
+})
+
+const deptOptions = computed(() => [...new Set(candidates.value.map(c => c.department).filter(Boolean))].sort())
+const posOptions = computed(() => [...new Set(candidates.value.map(c => c.position).filter(Boolean))].sort())
+
+function toggle(list, id) {
+  const i = list.indexOf(id)
+  i >= 0 ? list.splice(i, 1) : list.push(id)
+}
+
+/** 单击行：立即穿梭（不勾选也能快速单人操作） */
+function moveRightOne(u) {
+  picked.value.push(u)
+  leftSel.value = leftSel.value.filter(id => id !== u.id)
+}
+function moveLeftOne(u) {
+  picked.value = picked.value.filter(x => x.id !== u.id)
+  rightSel.value = rightSel.value.filter(id => id !== u.id)
+}
+
+function toRight() {
+  if (!leftSel.value.length) { toast('请先勾选要加入的用户', 'warn'); return }
+  const ids = new Set(leftSel.value)
+  leftList.value.filter(u => ids.has(u.id)).forEach(u => picked.value.push(u))
+  leftSel.value = []
+}
+function toLeft() {
+  if (!rightSel.value.length) { toast('请先勾选要移出的用户', 'warn'); return }
+  const ids = new Set(rightSel.value)
+  picked.value = picked.value.filter(u => !ids.has(u.id))
+  rightSel.value = []
+}
+
+/** 按部门/岗位一键加入（只加尚未在角色里的） */
+function batchAdd() {
+  if (!batchDept.value && !batchPos.value) { toast('请先选择部门或岗位', 'warn'); return }
+  const hit = candidates.value.filter(c =>
+    !picked.value.some(p => p.id === c.id) &&
+    (!batchDept.value || c.department === batchDept.value) &&
+    (!batchPos.value || c.position === batchPos.value))
+  if (!hit.length) { toast('没有符合条件的可分配用户', 'warn'); return }
+  hit.forEach(u => picked.value.push(u))
+  toast(`已加入 ${hit.length} 人`)
+}
+
+async function submitAssign() {
+  if (!curRole.value) return
+  const nowIds = new Set(picked.value.map(u => u.id))
+  const toAdd = picked.value.filter(u => !origIds.value.has(u.id)).map(u => u.id)
+  const toRemove = [...origIds.value].filter(id => !nowIds.has(id))
+  try {
+    if (toAdd.length) await api.post(`/roles/${curRole.value.id}/users`, { userIds: toAdd })
+    for (const uid of toRemove) await api.del(`/roles/${curRole.value.id}/users/${uid}`)
+    toast(`已更新成员：新增 ${toAdd.length} 人，移出 ${toRemove.length} 人`)
+    assignOpen.value = false
+    await loadRoles(curRole.value.id)
+  } catch (e) { toast(e.message, 'danger') }
+}
+
+async function removeUser(u) {
+  if (!confirm(`将「${u.name}」从角色「${curRole.value.name}」移出？`)) return
+  try { await api.del(`/roles/${curRole.value.id}/users/${u.id}`); toast('已移出'); await loadRoles(curRole.value.id) }
+  catch (e) { toast(e.message, 'danger') }
+}
+
+/* ---------------- 分配权限 ---------------- */
+const permOpen = ref(false)
+const permChecked = ref(new Set())
+
+async function openPerm() {
+  if (!curRole.value) return
+  await loadPerms()
+  permChecked.value = new Set(grantedIds.value)
+  permOpen.value = true
+}
+
+function togglePerm(id, on) {
+  const s = new Set(permChecked.value)
+  if (on) s.add(id); else s.delete(id)
+  permChecked.value = s
+}
+function toggleMenu(m, on) {
+  const s = new Set(permChecked.value)
+  if (on) { s.add(m.id); (m.children || []).forEach(c => s.add(c.id)) }
+  else { s.delete(m.id); (m.children || []).forEach(c => s.delete(c.id)) }
+  permChecked.value = s
+}
+function menuState(m) {
+  const kids = m.children || []
+  const n = kids.filter(c => permChecked.value.has(c.id)).length
+  if (!kids.length) return permChecked.value.has(m.id) ? 'on' : 'off'
+  return n === 0 ? 'off' : n === kids.length ? 'on' : 'half'
+}
+
+async function submitPerm() {
+  const items = [...permChecked.value].map(id => ({ resourceId: id, view: true }))
+  try {
+    await api.put(`/roles/${curRole.value.id}/resources`, { items })
+    toast('权限已保存，前端入口与后端校验同时生效')
+    permOpen.value = false
+    await loadRoles(curRole.value.id)
+  } catch (e) { toast(e.message, 'danger') }
+}
+
+async function removePerm(node) {
+  const items = [...grantedIds.value].filter(id => id !== node.id).map(id => ({ resourceId: id, view: true }))
+  try {
+    await api.put(`/roles/${curRole.value.id}/resources`, { items })
+    toast('已移除该权限')
+    await loadRoles(curRole.value.id)
+  } catch (e) { toast(e.message, 'danger') }
+}
+
+onMounted(async () => {
+  await loadRoles()
+})
 </script>
 
 <template>
   <div>
-    <PageHead title="角色与权限" desc="按「菜单 / 按钮 / 字段」三级授权：未授权的菜单不显示、按钮不出现、字段不展示；后端同步校验。">
+    <PageHead title="角色与权限" desc="左侧选角色，右侧看该角色的人员与权限；支持新增角色、分配人员、勾选权限。">
       <template #actions>
-        <button class="btn btn-primary" :disabled="busy || readonlyRole" @click="save">保存授权</button>
+        <button class="btn btn-primary" @click="openCreateRole"><Icon name="plus" :size="16" />新增角色</button>
       </template>
     </PageHead>
 
-    <div class="role-grid" style="display:grid;grid-template-columns:260px 1fr;gap:16px;align-items:start">
-      <div class="card">
-        <div class="card-head"><div class="card-title">角色</div></div>
-        <div class="card-body tight">
-          <div v-for="r in roles" :key="r.id" class="role-item" :class="{ on: curRole?.id === r.id }" @click="pick(r)">
-            <div>
-              <b>{{ r.name }}</b>
-              <div class="xs muted">{{ r.code }} · {{ r.userCount }} 人</div>
+    <div class="rp">
+      <div class="card rp-left">
+        <div class="card-head"><div class="card-title">角色列表</div></div>
+        <div class="card-body" style="padding-top:0">
+          <input v-model="roleKw" class="input" placeholder="请输入角色名称" style="margin-bottom:10px" />
+          <div class="role-list">
+            <div v-for="r in filteredRoles" :key="r.id" class="role-item"
+                 :class="{ active: curRole && curRole.id === r.id }" @click="selectRole(r)">
+              <span class="role-name">{{ r.name }}</span>
+              <span class="role-actions" @click.stop>
+                <button class="mini" title="分配用户" @click="curRole = r; openAssign()"><Icon name="userGear" :size="15" /></button>
+                <button class="mini" title="分配权限" @click="curRole = r; openPerm()"><Icon name="gear" :size="15" /></button>
+                <button class="mini" title="编辑" @click="openEditRole(r)"><Icon name="edit" :size="14" /></button>
+                <button class="mini danger" title="删除" :disabled="r.builtin === 1" @click="removeRole(r)"><Icon name="trash" :size="14" /></button>
+              </span>
             </div>
-            <span v-if="r.code === 'ADMIN'" class="tag tag-neutral">内置</span>
+            <div v-if="!filteredRoles.length" class="empty"><div class="t1">没有匹配的角色</div></div>
           </div>
         </div>
       </div>
 
-      <div class="card">
-        <div class="card-head">
-          <div class="card-title">{{ curRole?.name || '—' }} 的权限 <span class="card-sub">{{ readonlyRole ? '内置管理员，全量固定' : '勾选即授予' }}</span></div>
+      <div class="rp-right">
+        <div class="card">
+          <div class="card-head">
+            <div class="card-title">用户列表 <span class="card-sub">{{ curRole?.name }} · 共 {{ userTotal }} 人</span></div>
+            <div class="flex gap2">
+              <input v-model="userKw" class="input" placeholder="请输入用户名" style="width:180px" @keyup.enter="loadUsers" />
+              <button class="btn btn-sm" @click="loadUsers">查询</button>
+              <button class="btn btn-sm btn-primary" @click="openAssign">分配用户</button>
+            </div>
+          </div>
+          <div class="card-body" style="padding-top:0">
+            <table class="table">
+              <thead><tr><th style="width:70px">序号</th><th>用户名</th><th>员工姓名</th><th style="width:80px">操作</th></tr></thead>
+              <tbody>
+                <tr v-for="(u, i) in users" :key="u.id">
+                  <td>{{ i + 1 }}</td>
+                  <td class="mono">{{ u.username }}</td>
+                  <td>{{ u.name }}</td>
+                  <td><button class="mini danger" title="移出该角色" @click="removeUser(u)"><Icon name="trash" :size="14" /></button></td>
+                </tr>
+                <tr v-if="!users.length"><td colspan="4"><div class="empty"><div class="t1">该角色下暂无用户</div></div></td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
-        <div class="table-wrap" style="border:none;border-radius:0">
-          <table class="table perm-table">
-            <thead>
-              <tr><th style="width:220px">模块 / 资源</th><th v-for="(v, k) in ACTION_LABEL" :key="k">{{ v }}</th></tr>
-            </thead>
-            <tbody>
-              <template v-for="mod in tree" :key="mod.id">
-                <tr class="mod-row">
-                  <td><b>{{ mod.name }}</b><span class="xs muted" style="margin-left:6px">{{ mod.code }}</span></td>
-                  <td v-for="(v, k) in ACTION_LABEL" :key="k" class="center">
-                    <label class="ck">
-                      <input type="checkbox" :checked="isOn(mod, k)" :disabled="readonlyRole" @change="toggle(mod, k)" />
-                    </label>
-                  </td>
-                </tr>
-                <tr v-for="ch in (mod.children || []).filter(c => c.type === 'ACTION')" :key="ch.id" class="sub-row">
-                  <td style="padding-left:34px">{{ ch.name }}<span class="xs muted" style="margin-left:6px">{{ ch.code }}</span></td>
-                  <td v-for="(v, k) in ACTION_LABEL" :key="k" class="center">
-                    <label class="ck" v-if="actOf(ch.code) === k">
-                      <input type="checkbox" :checked="isOn(ch, k)" :disabled="readonlyRole" @change="toggle(ch, k)" />
-                    </label>
-                    <span v-else class="muted xs">—</span>
-                  </td>
-                </tr>
-                <tr v-for="fd in (mod.children || []).filter(c => c.type === 'FIELD')" :key="fd.id" class="field-row">
-                  <td style="padding-left:34px"><span class="tag tag-outline">字段</span> {{ fd.name }}
-                    <span class="xs muted">{{ fd.code }}</span></td>
-                  <td class="center">
-                    <label class="ck"><input type="checkbox" :checked="isOn(fd, 'view')" :disabled="readonlyRole" @change="toggle(fd, 'view')" /></label>
-                  </td>
-                  <td colspan="4" class="xs muted">取消勾选则该字段全站隐藏</td>
-                </tr>
-              </template>
-            </tbody>
-          </table>
+
+        <div class="card" style="margin-top:14px">
+          <div class="card-head">
+            <div class="card-title">权限列表 <span class="card-sub">{{ curRole?.name }}</span></div>
+            <button class="btn btn-sm btn-primary" @click="openPerm">分配权限</button>
+          </div>
+          <div class="card-body" style="padding-top:0">
+            <table class="table">
+              <thead><tr><th>菜单名称</th><th style="width:120px">类型</th><th style="width:80px">操作</th></tr></thead>
+              <tbody>
+                <template v-for="m in grantedTree" :key="m.id">
+                  <tr class="perm-menu">
+                    <td><b>{{ m.name }}</b></td>
+                    <td class="sm muted">分组</td>
+                    <td><button class="mini danger" title="移除该分组" @click="removePerm(m)"><Icon name="trash" :size="14" /></button></td>
+                  </tr>
+                  <tr v-for="c in m.children" :key="c.id">
+                    <td style="padding-left:34px" class="sm">{{ c.name }}</td>
+                    <td class="sm muted">操作</td>
+                    <td><button class="mini danger" title="移除该权限" @click="removePerm(c)"><Icon name="trash" :size="14" /></button></td>
+                  </tr>
+                </template>
+                <tr v-if="!grantedTree.length"><td colspan="3"><div class="empty"><div class="t1">该角色还没有任何权限</div></div></td></tr>
+              </tbody>
+            </table>
+          </div>
         </div>
       </div>
     </div>
 
-    <div class="card" style="margin-top:16px">
-      <div class="card-head"><div class="card-title">规则参数 <span class="card-sub">改完即时生效</span></div></div>
-      <div class="card-body tight">
-        <table class="table">
-          <thead><tr><th>配置项</th><th>值</th><th>说明</th><th style="width:90px">操作</th></tr></thead>
-          <tbody>
-            <tr v-for="c in configs" :key="c.key">
-              <td><b>{{ c.label || c.key }}</b><div class="cell-sub mono">{{ c.key }}</div></td>
-              <td style="width:220px"><input v-model="c.value" class="input" /></td>
-              <td class="sm muted">{{ c.description }}</td>
-              <td><button class="btn btn-sm" @click="saveConfig(c)">保存</button></td>
-            </tr>
-          </tbody>
-        </table>
+    <Modal v-if="roleModal" :title="roleForm.id ? '编辑角色' : '新增角色'" width="narrow" @close="roleModal = false">
+      <div class="form-item">
+        <label class="form-label"><span class="req">*</span>角色名称</label>
+        <input v-model="roleForm.name" class="input" maxlength="30" placeholder="如：车间主任" />
       </div>
-    </div>
+      <div class="form-item">
+        <label class="form-label">备注</label>
+        <input v-model="roleForm.description" class="input" maxlength="100" placeholder="选填" />
+      </div>
+      <template #footer>
+        <button class="btn" @click="roleModal = false">取消</button>
+        <button class="btn btn-primary" @click="submitRole">确定</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="assignOpen" title="分配用户" width="wide" @close="assignOpen = false">
+      <div class="batch-bar">
+        <select v-model="batchDept" class="select" style="width:170px">
+          <option value="">全部部门</option>
+          <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
+        </select>
+        <select v-model="batchPos" class="select" style="width:170px">
+          <option value="">全部岗位</option>
+          <option v-for="p in posOptions" :key="p" :value="p">{{ p }}</option>
+        </select>
+        <button class="btn btn-sm btn-primary" @click="batchAdd">一键加入</button>
+        <span class="sm muted">按部门/岗位批量加入该角色</span>
+      </div>
+
+      <div class="assign">
+        <div class="assign-col">
+          <div class="assign-head">用户列表 <span class="sm muted">（未加入 {{ leftList.length }} 人）</span></div>
+          <input v-model="candKw" class="input" placeholder="请输入姓名或账号搜索" style="margin-bottom:8px" />
+          <div class="assign-body">
+            <div v-for="u in leftList" :key="u.id" class="assign-row">
+              <input type="checkbox" :checked="leftSel.includes(u.id)" @click.stop="toggle(leftSel, u.id)" />
+              <span class="mono" @click="moveRightOne(u)">{{ u.username }}</span>
+              <span class="muted" @click="moveRightOne(u)">{{ u.name }}</span>
+              <span class="sm muted dept">{{ u.department || '—' }}</span>
+            </div>
+            <div v-if="!leftList.length" class="sm muted" style="padding:10px">没有可分配的用户</div>
+          </div>
+        </div>
+        <div class="assign-mid">
+          <button class="btn btn-sm" title="加入角色" @click="toRight">»</button>
+          <button class="btn btn-sm" title="移出角色" @click="toLeft">«</button>
+        </div>
+        <div class="assign-col">
+          <div class="assign-head">已选择人员 {{ picked.length }} 名</div>
+          <div class="assign-body">
+            <div v-for="u in picked" :key="u.id" class="assign-row">
+              <input type="checkbox" :checked="rightSel.includes(u.id)" @click.stop="toggle(rightSel, u.id)" />
+              <span class="mono" @click="moveLeftOne(u)">{{ u.username }}</span>
+              <span class="muted" @click="moveLeftOne(u)">{{ u.name }}</span>
+            </div>
+            <div v-if="!picked.length" class="sm muted" style="padding:10px">该角色暂无成员</div>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn" @click="assignOpen = false">取消</button>
+        <button class="btn btn-primary" @click="submitAssign">分配</button>
+      </template>
+    </Modal>
+
+    <Modal v-if="permOpen" title="分配权限" width="wide" @close="permOpen = false">
+      <div class="perm-tree">
+        <div v-for="m in tree" :key="m.id" class="perm-group">
+          <label class="perm-node">
+            <input type="checkbox" :checked="menuState(m) === 'on'"
+                   :indeterminate.prop="menuState(m) === 'half'"
+                   @change="toggleMenu(m, $event.target.checked)" />
+            <b>{{ m.name }}</b>
+          </label>
+          <div class="perm-children">
+            <label v-for="c in m.children" :key="c.id" class="perm-leaf">
+              <input type="checkbox" :checked="permChecked.has(c.id)"
+                     @change="togglePerm(c.id, $event.target.checked)" />
+              {{ c.name }}
+            </label>
+          </div>
+        </div>
+      </div>
+      <template #footer>
+        <button class="btn" @click="permOpen = false">取消</button>
+        <button class="btn btn-primary" @click="submitPerm">分配</button>
+      </template>
+    </Modal>
   </div>
 </template>
 
 <style>
-.role-item { display: flex; align-items: center; justify-content: space-between; padding: 10px 12px; border-radius: 8px; cursor: pointer; border: 1px solid transparent; }
+.rp { display: grid; grid-template-columns: 260px 1fr; gap: 14px; align-items: start; }
+.rp-left { position: sticky; top: 12px; }
+.role-list { display: flex; flex-direction: column; gap: 2px; max-height: 60vh; overflow-y: auto; }
+.role-item {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 8px 10px; border-radius: 8px; cursor: pointer; font-size: var(--fs-sm);
+}
 .role-item:hover { background: var(--surface-3); }
-.role-item.on { background: var(--accent-dim); border-color: var(--accent); }
-.perm-table td, .perm-table th { text-align: center; }
-.perm-table td:first-child { text-align: left; }
-.perm-table .mod-row { background: var(--surface-3); }
-.perm-table .field-row td { font-size: var(--fs-xs); color: var(--text-2); }
-.ck { display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
-.ck input { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; }
-@media (max-width: 1100px) { .role-grid { grid-template-columns: 1fr !important; } }
+.role-item.active { background: var(--accent-dim); color: var(--accent-text); font-weight: 600; }
+.role-actions { display: inline-flex; gap: 2px; opacity: .6; transition: opacity .12s; }
+.role-item:hover .role-actions, .role-item.active .role-actions { opacity: 1; }
+.mini {
+  width: 24px; height: 24px; display: inline-flex; align-items: center; justify-content: center;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text-3); cursor: pointer;
+}
+.mini:hover { background: var(--surface); color: var(--accent-text); }
+.mini.danger:hover { color: var(--danger); }
+.mini:disabled { opacity: .35; cursor: not-allowed; }
+.perm-menu { background: var(--surface-3); }
+.batch-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; flex-wrap: wrap; }
+.assign-row .dept { margin-left: auto; }
+.assign { display: grid; grid-template-columns: 1fr 44px 1fr; gap: 10px; }
+.assign-head { font-size: var(--fs-sm); font-weight: 600; margin-bottom: 8px; }
+.assign-body { height: 280px; overflow-y: auto; border: 1px solid var(--line); border-radius: 8px; }
+.assign-row {
+  display: flex; align-items: center; gap: 10px; padding: 7px 10px;
+  font-size: var(--fs-sm); cursor: pointer; border-bottom: 1px dashed var(--line);
+}
+.assign-row:hover { background: var(--surface-3); }
+.assign-row .x { margin-left: auto; color: var(--text-3); }
+.assign-mid { display: flex; flex-direction: column; gap: 8px; align-items: center; justify-content: center; }
+.assign-row.sel { background: var(--accent-dim); color: var(--accent-text); }
+.perm-tree { max-height: 60vh; overflow-y: auto; }
+.perm-group { padding: 8px 0; border-bottom: 1px dashed var(--line); }
+.perm-node { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); cursor: pointer; }
+.perm-children { display: flex; flex-wrap: wrap; gap: 8px 18px; padding: 8px 0 2px 26px; }
+.perm-leaf { display: inline-flex; align-items: center; gap: 6px; font-size: var(--fs-sm); cursor: pointer; color: var(--text-2); }
+@media (max-width: 1000px) { .rp { grid-template-columns: 1fr; } }
 </style>

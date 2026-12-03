@@ -1,10 +1,19 @@
 package com.tiaoxiu.v4.controller;
 
+
+import com.tiaoxiu.v4.common.BizException;
 import com.tiaoxiu.v4.common.Ctx;
 import com.tiaoxiu.v4.common.R;
 import com.tiaoxiu.v4.service.LeaveService;
+import com.tiaoxiu.v4.service.ExcelService;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -13,8 +22,12 @@ import java.util.Map;
 @RequestMapping("/api/leave")
 public class LeaveController {
     private final LeaveService service;
+    private final ExcelService excel;
 
-    public LeaveController(LeaveService service) { this.service = service; }
+    public LeaveController(LeaveService service, ExcelService excel) {
+        this.service = service;
+        this.excel = excel;
+    }
 
     @GetMapping
     public R list(@RequestParam Map<String, Object> f,
@@ -24,11 +37,40 @@ public class LeaveController {
         return R.ok(service.query(f, page, size, scope));
     }
 
+    @GetMapping("/template")
+    public ResponseEntity<byte[]> template() {
+        byte[] body = excel.leaveTemplate();
+        String name = URLEncoder.encode("调休台账导入模板.xlsx", StandardCharsets.UTF_8).replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + name)
+                .contentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(body);
+    }
+
+    @PostMapping("/import")
+    public R importFile(@RequestParam("file") MultipartFile file) {
+        Ctx.requireManager();
+        if (file == null || file.isEmpty()) return R.fail("请选择要导入的 xlsx 文件");
+        return R.ok(excel.importLeave(file));
+    }
+
+    @GetMapping("/export")
+    public ResponseEntity<byte[]> export(@RequestParam Map<String, Object> f) {
+        byte[] body = excel.exportLeave(f);
+        String name = URLEncoder.encode("调休台账-" + java.time.LocalDate.now() + ".xlsx", StandardCharsets.UTF_8)
+                .replace("+", "%20");
+        return ResponseEntity.ok()
+                .header(HttpHeaders.CONTENT_DISPOSITION, "attachment; filename*=UTF-8''" + name)
+                .contentType(MediaType.parseMediaType(
+                        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))
+                .body(body);
+    }
+
     @GetMapping("/{id}")
     public R get(@PathVariable long id) {
         Map<String, Object> r = service.get(id);
         if (!Ctx.get().isManagerSide() && !Ctx.get().id().equals(((Number) r.get("userId")).longValue()))
-            return R.fail(403, "只能查看自己的记录");
+            throw new BizException(403, "只能查看自己的记录");
         return R.ok(r);
     }
 
@@ -74,6 +116,6 @@ public class LeaveController {
     static LeaveService.LvReq toReq(Map<String, Object> b) {
         return new LeaveService.LvReq(OvertimeController.lng(b.get("userId")), OvertimeController.str(b.get("date")),
                 OvertimeController.str(b.get("start")), OvertimeController.str(b.get("end")),
-                OvertimeController.str(b.get("remark")), null);
+                OvertimeController.str(b.get("remark")), null, OvertimeController.str(b.get("calcMode")));
     }
 }

@@ -26,9 +26,10 @@ public class MessageController {
     }
 
     @GetMapping("/messages/timeline")
-    public R timeline(@RequestParam(defaultValue = "30") int limit) {
+    public R timeline(@RequestParam(defaultValue = "200") int limit,
+                     @RequestParam(required = false) String keyword) {
         return R.ok(Map.of(
-                "rows", notify.timeline(limit),
+                "rows", notify.timeline(limit, keyword),
                 "unread", notify.unreadCount()));
     }
 

@@ -1,0 +1,398 @@
+[
+  {
+    "page": "公共",
+    "path": "/api/meta",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": "admin"
+  },
+  {
+    "page": "公共",
+    "path": "/api/me",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "公共",
+    "path": "/api/meta",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": "clerk"
+  },
+  {
+    "page": "公共",
+    "path": "/api/me",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "公共",
+    "path": "/api/meta",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": "emp"
+  },
+  {
+    "page": "公共",
+    "path": "/api/me",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "首页",
+    "path": "/api/stats/overview?range=year",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "审批中心",
+    "path": "/api/appeals?status=PENDING&all=true",
+    "status": 200,
+    "code": 0,
+    "n": 0,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "审批中心",
+    "path": "/api/disputes?status=PENDING&all=true",
+    "status": 200,
+    "code": 0,
+    "n": 0,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "加班台账",
+    "path": "/api/overtime?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 537,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "调休台账",
+    "path": "/api/leave?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 103,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "调休台账",
+    "path": "/api/leave?page=1&size=20&status=VOID",
+    "status": 200,
+    "code": 0,
+    "n": 2,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "调休总览",
+    "path": "/api/balance/staff",
+    "status": 200,
+    "code": 0,
+    "n": 19,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "统计分析",
+    "path": "/api/stats/overview?range=6m",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "节假日",
+    "path": "/api/holidays?year=2026",
+    "status": 200,
+    "code": 0,
+    "n": 365,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "用户管理",
+    "path": "/api/users?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 24,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "角色权限",
+    "path": "/api/roles",
+    "status": 200,
+    "code": 0,
+    "n": 3,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "角色权限",
+    "path": "/api/permissions/tree",
+    "status": 200,
+    "code": 0,
+    "n": 19,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "角色权限",
+    "path": "/api/configs",
+    "status": 200,
+    "code": 0,
+    "n": 10,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "审计日志",
+    "path": "/api/logs/audit?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 360,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "审计日志",
+    "path": "/api/logs/audit/modules",
+    "status": 200,
+    "code": 0,
+    "n": 13,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "系统日志",
+    "path": "/api/logs/system?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 334,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "消息",
+    "path": "/api/messages/timeline?limit=40",
+    "status": 200,
+    "code": 0,
+    "n": 3,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "消息",
+    "path": "/api/messages/unread-count",
+    "status": 200,
+    "code": 0,
+    "n": 0,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "模板",
+    "path": "/api/overtime/template",
+    "status": 200,
+    "code": "binary",
+    "n": 5092,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "首页",
+    "path": "/api/stats/overview?range=year",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "加班台账",
+    "path": "/api/overtime?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 537,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "调休台账",
+    "path": "/api/leave?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 103,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "审批中心",
+    "path": "/api/appeals?status=PENDING&all=true",
+    "status": 200,
+    "code": 0,
+    "n": 0,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "调休总览",
+    "path": "/api/balance/staff",
+    "status": 200,
+    "code": 0,
+    "n": 19,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "统计分析",
+    "path": "/api/stats/overview",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "节假日",
+    "path": "/api/holidays?year=2026",
+    "status": 200,
+    "code": 0,
+    "n": 365,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "审计日志",
+    "path": "/api/logs/audit?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 360,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "消息",
+    "path": "/api/messages/timeline?limit=20",
+    "status": 200,
+    "code": 0,
+    "n": 3,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "模板",
+    "path": "/api/overtime/template",
+    "status": 200,
+    "code": "binary",
+    "n": 5092,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "首页",
+    "path": "/api/stats/me?range=year",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "我的余额",
+    "path": "/api/balance/me",
+    "status": 200,
+    "code": 0,
+    "n": null,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "我的余额",
+    "path": "/api/balance/logs?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 13,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "我的加班",
+    "path": "/api/overtime?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 5,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "我的调休",
+    "path": "/api/leave?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 1,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "我的申请",
+    "path": "/api/appeals?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 2,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "我的申请",
+    "path": "/api/disputes?page=1&size=20",
+    "status": 200,
+    "code": 0,
+    "n": 4,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "消息",
+    "path": "/api/messages/timeline?limit=20",
+    "status": 200,
+    "code": 0,
+    "n": 9,
+    "ok": true,
+    "note": ""
+  },
+  {
+    "page": "消息",
+    "path": "/api/messages/unread-count",
+    "status": 200,
+    "code": 0,
+    "n": 6,
+    "ok": true,
+    "note": ""
+  }
+]

@@ -71,8 +71,8 @@ function isImg(m) { return (m || '').startsWith('image/') }
     <input ref="input" type="file" accept=".jpg,.jpeg,.png,.pdf" multiple style="display:none" @change="onFile" />
     <div class="form-tip">支持 jpg / png / pdf，单张不超过 15MB；打卡截图或领导知情聊天记录</div>
 
-    <teleport to="body">
-      <div v-if="preview" class="lb-mask" @click.self="preview = null">
+    <teleport v-if="preview" to="body">
+      <div class="lb-mask" @click.self="preview = null">
         <div class="lb-panel">
           <div class="lb-head">
             <span class="sm">{{ preview.fileName }}</span>

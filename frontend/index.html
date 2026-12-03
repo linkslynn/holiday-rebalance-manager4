@@ -3,14 +3,24 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23B5FF58'/%3E%3Ctext x='16' y='23' font-size='20' font-family='sans-serif' font-weight='bold' text-anchor='middle' fill='%23011314'%3E调%3C/text%3E%3C/svg%3E" />
   <title>调休管家 4.0</title>
   <script>
-    // 主题在首屏前定下，避免闪烁：默认深色，跟随上次选择
+    // 首屏前定主题，避免闪烁：手动选择优先，否则按时间（6-18 浅色，其余深色）
     (function () {
       try {
-        var t = localStorage.getItem('tx4.theme') || 'dark'
+        var mode = localStorage.getItem('tx4.themeMode')
+        var t
+        if (mode === 'manual') {
+          t = localStorage.getItem('tx4.theme') || 'light'
+        } else {
+          var h = new Date().getHours()
+          t = (h >= 6 && h < 18) ? 'light' : 'dark'
+        }
         document.documentElement.setAttribute('data-theme', t)
-      } catch (e) {}
+      } catch (e) {
+        document.documentElement.setAttribute('data-theme', 'light')
+      }
     })()
   </script>
 </head>

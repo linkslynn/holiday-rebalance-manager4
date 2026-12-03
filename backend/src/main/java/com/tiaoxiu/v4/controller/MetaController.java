@@ -34,7 +34,15 @@ public class MetaController {
         Map<String, Object> opts = users.options();
         m.put("departments", opts.get("departments"));
         m.put("positions", opts.get("positions"));
-        m.put("staff", opts.get("staff"));
+        // 员工只返回本人，避免通讯录外泄（P1-04 同源问题）
+        if (Ctx.get().isManagerSide()) {
+            m.put("staff", opts.get("staff"));
+        } else {
+            m.put("staff", java.util.List.of(Map.of("id", Ctx.get().id(), "name", Ctx.get().name(),
+                    "username", Ctx.get().username(),
+                    "department", Ctx.get().department() == null ? "" : Ctx.get().department(),
+                    "position", Ctx.get().position() == null ? "" : Ctx.get().position())));
+        }
         m.put("rules", Map.of(
                 "workdayRatio", cfg.num("leave.ratio.workday", 0.5),
                 "restRatio", cfg.num("leave.ratio.rest", 1),
@@ -66,14 +74,18 @@ public class MetaController {
 
     /** 加班时段试算：前端选择时间即调用，保证"改一个数就能看到折算结果"。 */
     @GetMapping("/calc-overtime")
-    public R calcOvertime(@RequestParam String date, @RequestParam String start, @RequestParam String end) {
-        RuleService.Span sp = rule.overtimeSpan(start, end, date);
+    public R calcOvertime(@RequestParam String date, @RequestParam String start, @RequestParam String end,
+                          @RequestParam(required = false, defaultValue = "AUTO") String mode) {
+        RuleService.Span sp = rule.overtimeSpan(start, end, date, mode);
         double ratio = holidays.ratio(date, cfg.num("leave.ratio.workday", 0.5), cfg.num("leave.ratio.rest", 1));
         Map<String, Object> m = new LinkedHashMap<>();
         m.put("error", sp.err());
         m.put("hours", Math.round(sp.hours() * 100) / 100.0);
+        m.put("rawHours", Math.round(sp.rawHours() * 100) / 100.0);
+        m.put("deducted", Math.round(sp.deducted() * 100) / 100.0);
+        m.put("calcMode", mode);
         m.put("cross", sp.cross());
-        m.put("note", rule.crossNote(sp, end, date));
+        m.put("note", (rule.deductNote(sp, mode) + " " + rule.crossNote(sp, end, date)).trim());
         m.put("dayType", holidays.dayType(date));
         m.put("ratio", ratio);
         m.put("converted", Math.round(sp.hours() * ratio * 100) / 100.0);
@@ -82,12 +94,16 @@ public class MetaController {
     }
 
     @GetMapping("/calc-leave")
-    public R calcLeave(@RequestParam String start, @RequestParam String end, @RequestParam(required = false) String date) {
-        String err = rule.leaveSpanError(start, end);
-        int s = RuleService.tmin(start), e = RuleService.tmin(end);
+    public R calcLeave(@RequestParam String start, @RequestParam String end,
+                       @RequestParam(required = false) String date,
+                       @RequestParam(required = false, defaultValue = "AUTO") String mode) {
+        RuleService.Span sp = rule.leaveSpan(start, end, mode);
         Map<String, Object> m = new LinkedHashMap<>();
-        m.put("error", err);
-        m.put("hours", (e > s) ? Math.round((e - s) / 60.0 * 100) / 100.0 : 0);
+        m.put("error", sp.err());
+        m.put("hours", Math.round(sp.hours() * 100) / 100.0);
+        m.put("rawHours", Math.round(sp.rawHours() * 100) / 100.0);
+        m.put("deducted", Math.round(sp.deducted() * 100) / 100.0);
+        m.put("calcMode", mode);
         if (date != null && !date.isBlank()) {
             m.put("rest", holidays.isRest(date));
             m.put("dayType", holidays.dayType(date));

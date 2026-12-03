@@ -55,7 +55,14 @@ public class DisputeService {
 
         Map<String, Object> target = targetType.equals("OT") ? overtime.get(targetId) : leave.get(targetId);
         if (Db.lng(target, "userId") != me.id()) throw new BizException(403, "只能对自己的记录提出疑问");
-        if (!"NORMAL".equals(Db.str(target, "status"))) throw new BizException("该记录已作废，无法提交疑问");
+        boolean isVoidTarget = !"NORMAL".equals(Db.str(target, "status"));
+        if (isVoidTarget) {
+            long handled = db.count("""
+                SELECT COUNT(*) FROM disputes WHERE target_type = :tt AND target_id = :tid AND status <> 'PENDING'
+                """, new MapSqlParameterSource("tt", targetType).addValue("tid", targetId));
+            if (handled > 0)
+                throw new BizException(409, "该记录已处理，可到「我的申请」查看处理结果");
+        }
 
         long pending = db.count("""
             SELECT COUNT(*) FROM disputes WHERE target_type = :tt AND target_id = :tid AND status = 'PENDING'
@@ -118,6 +125,12 @@ public class DisputeService {
         if (s(f, "targetType") != null && !s(f, "targetType").isBlank()) {
             w.append(" AND d.target_type = :tt "); p.put("tt", s(f, "targetType"));
         }
+        if (s(f, "dateFrom") != null && !s(f, "dateFrom").isBlank()) {
+            w.append(" AND DATE(d.created_at) >= :df "); p.put("df", s(f, "dateFrom"));
+        }
+        if (s(f, "dateTo") != null && !s(f, "dateTo").isBlank()) {
+            w.append(" AND DATE(d.created_at) <= :dt "); p.put("dt", s(f, "dateTo"));
+        }
         if (s(f, "keyword") != null && !s(f, "keyword").isBlank()) {
             w.append(" AND (u.name LIKE :kw OR d.biz_no LIKE :kw OR d.target_no LIKE :kw) ");
             p.put("kw", "%" + s(f, "keyword").trim() + "%");
@@ -161,7 +174,7 @@ public class DisputeService {
         String changeSummary;
 
         try {
-            changeSummary = applyChange(tt, targetId, reason, proposed);
+            changeSummary = applyChange(tt, targetId, reason, proposed, Db.lng(d, "id"));
         } catch (BizException e) {
             throw new BizException("采纳失败：" + e.getMessage());
         }
@@ -179,13 +192,16 @@ public class DisputeService {
         return detail(id);
     }
 
-    private String applyChange(String tt, long targetId, String reason, Map<String, Object> p) {
+    private String applyChange(String tt, long targetId, String reason, Map<String, Object> p, long disputeId) {
         if ("OTHER".equals(reason)) return "该疑问仅作说明，原记录未做改动。";
 
         if ("OT".equals(tt)) {
             Map<String, Object> r = overtime.get(targetId);
+            if ("VOID".equals(Db.str(r, "status"))) return handleVoidOvertime(r, reason, p);
             if ("NOT_MINE".equals(reason)) {
                 overtime.voidRecord(targetId, "员工提出「该记录不是我的」，管理员核实后作废");
+                db.update("UPDATE overtime_records SET dispute_id = :d WHERE id = :id",
+                        new MapSqlParameterSource("d", disputeId).addValue("id", targetId));
                 return "原记录已作废，余额已相应回退。";
             }
             if ("RATIO".equals(reason)) {
@@ -201,13 +217,15 @@ public class DisputeService {
                     "DURATION".equals(reason) ? s(p, "end") : str(r.get("endTime")),
                     "DURATION".equals(reason) ? s(p, "clock") : str(r.get("clockTime")),
                     manual ? Db.num(r, "convertedHours") : null,
-                    Db.str(r, "remark"), null));
+                    Db.str(r, "remark"), null, Db.str(r, "calcMode")));
             return "记录已按你提供的信息更正，余额同步调整。";
         }
 
         Map<String, Object> r = leave.get(targetId);
         if ("NOT_MINE".equals(reason)) {
             leave.voidRecord(targetId, "员工提出「该记录不是我的」，管理员核实后作废");
+            db.update("UPDATE leave_records SET dispute_id = :d WHERE id = :id",
+                    new MapSqlParameterSource("d", disputeId).addValue("id", targetId));
             return "原记录已作废，余额已相应回退。";
         }
         leave.update(targetId, new LeaveService.LvReq(
@@ -215,7 +233,7 @@ public class DisputeService {
                 "DATE".equals(reason) ? s(p, "date") : Db.str(r, "useDate"),
                 "DURATION".equals(reason) ? s(p, "start") : str(r.get("startTime")),
                 "DURATION".equals(reason) ? s(p, "end") : str(r.get("endTime")),
-                Db.str(r, "remark"), null));
+                Db.str(r, "remark"), null, Db.str(r, "calcMode")));
         return "记录已按你提供的信息更正，余额同步调整。";
     }
 
@@ -269,5 +287,40 @@ public class DisputeService {
         if (v == null) return null;
         String s = String.valueOf(v);
         return s.length() > 5 ? s.substring(0, 5) : s;
+    }
+
+    /** 作废记录的疑问采纳：拟修正值与原记录完全一致 → 还原；否则保留作废并新增修正记录。 */
+    private String handleVoidOvertime(Map<String, Object> r, String reason, Map<String, Object> p) {
+        long id = Db.lng(r, "id");
+        String origDate = Db.str(r, "overtimeDate");
+        String origStart = hhmm(r.get("startTime"));
+        String origEnd = hhmm(r.get("endTime"));
+        String origType = Db.str(r, "dayType");
+
+        String date = s(p, "date") != null ? s(p, "date") : origDate;
+        String start = s(p, "start") != null ? s(p, "start") : origStart;
+        String end = s(p, "end") != null ? s(p, "end") : origEnd;
+        String dayType = s(p, "dayType");
+
+        boolean same = origDate.equals(date) && eq(origStart, start) && eq(origEnd, end)
+                && (dayType == null || dayType.equals(origType));
+        if (same) {
+            overtime.restore(id, "疑问采纳：拟修正值与原记录一致，恢复为正常记录");
+            return "经核对与原记录一致，已恢复为正常记录。";
+        }
+        overtime.create(new OvertimeService.OtReq(Db.lng(r, "userId"), date, Db.str(r, "mode"),
+                start, end, hhmm(r.get("clockTime")), null,
+                "疑问采纳：按修正值新建（原记录 " + Db.str(r, "bizNo") + " 保持作废）",
+                null, Db.str(r, "calcMode")), "DISPUTE");
+        return "修正值与原记录不一致：原作废记录保留，已新增一条修正后的记录。";
+    }
+
+    private static String hhmm(Object o) {
+        String v = o == null ? "" : String.valueOf(o);
+        return v.length() >= 5 ? v.substring(0, 5) : v;
+    }
+
+    private static boolean eq(String a, String b) {
+        return a == null ? b == null : a.equals(b);
     }
 }

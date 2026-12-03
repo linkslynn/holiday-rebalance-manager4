@@ -4,7 +4,7 @@ import PageHead from '../components/PageHead.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
-import { api } from '../api'
+import { api, fileUrl } from '../api'
 import { fmt, toast, refreshPending, DAY_LABEL, STATUS_LABEL, STATUS_TAG } from '../store'
 
 const tab = ref('appeal')        // appeal | dispute
@@ -13,7 +13,7 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const loading = ref(false)
-const f = ref({ status: 'PENDING', kind: '', keyword: '' })
+const f = ref({ status: 'ALL', kind: '', keyword: '', dateFrom: '', dateTo: '' })
 
 const detail = ref(null)
 const detailType = ref('appeal')
@@ -33,7 +33,10 @@ const REASON_LABEL = {
 async function load() {
   loading.value = true
   try {
-    const params = { status: f.value.status, keyword: f.value.keyword, page: page.value, size: size.value, all: true }
+    const params = { keyword: f.value.keyword, page: page.value, size: size.value, all: true }
+    if (f.value.dateFrom) params.dateFrom = f.value.dateFrom
+    if (f.value.dateTo) params.dateTo = f.value.dateTo
+    if (f.value.status && f.value.status !== 'ALL') params.status = f.value.status
     if (tab.value === 'appeal' && f.value.kind) params.kind = f.value.kind
     const d = await api.get(tab.value === 'appeal' ? '/appeals' : '/disputes', params)
     rows.value = d.rows
@@ -42,7 +45,49 @@ async function load() {
     loading.value = false
   }
 }
-onMounted(load)
+function goLedger(r) {
+  const path = r.kind === 'OT' ? 'ledger-overtime' : 'ledger-leave'
+  location.hash = '#/' + path + (r.id ? '?appealId=' + r.id : '')
+}
+
+onMounted(() => {
+  if (/disputeId=/.test(location.hash)) tab.value = 'dispute'
+  load().then(() => {
+    const byId = location.hash.match(/(?:appealId|disputeId)=(\d+)/)
+    if (byId) {
+      const idx = rows.value.findIndex(x => String(x.id) === byId[1])
+      if (idx >= 0) {
+        setTimeout(() => {
+          const tr = document.querySelectorAll('tbody tr')[idx]
+          if (!tr) return
+          tr.scrollIntoView({ block: 'center' })
+          tr.classList.add('flash-row')
+          setTimeout(() => tr.classList.remove('flash-row'), 1700)
+        }, 300)
+      }
+      return
+    }
+    const m = location.hash.match(/highlight=([^&]+)/)
+    if (!m) return
+    const no = decodeURIComponent(m[1]).trim()
+    // 列表可能是异步渲染，轮询最多 3 秒直到找到目标行
+    let tries = 0
+    const timer = setInterval(() => {
+      tries++
+      const rows = [...document.querySelectorAll('tbody tr')]
+      const tr = rows.find(x => x.textContent.includes(no))
+      if (tr) {
+        clearInterval(timer)
+        tr.scrollIntoView({ block: 'center' })
+        tr.classList.add('flash-row')
+        setTimeout(() => tr.classList.remove('flash-row'), 1700)
+      } else if (tries > 15) {
+        clearInterval(timer)
+        toast('未在当前列表找到该单，可能是类型或筛选不匹配', 'warn')
+      }
+    }, 200)
+  })
+})
 
 function switchTab(k) { tab.value = k; page.value = 1; rows.value = []; load() }
 function changePage(p) { page.value = p; load() }
@@ -99,13 +144,17 @@ async function confirmAct() {
             <option value="LV">调休补录</option>
           </select>
           <select v-model="f.status" class="select" style="width:130px" @change="page = 1; load()">
+            <option value="ALL">全部</option>
             <option value="PENDING">待处理</option>
             <option value="ENDED">已结束</option>
             <option value="">全部</option>
           </select>
           <div class="search-box" style="position:relative">
             <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="姓名 / 单号" style="width:180px"
+            <input v-model="f.dateFrom" class="input" type="date" title="开始日期" style="width:150px" @change="page = 1; load()" />
+            <span class="sm muted">至</span>
+            <input v-model="f.dateTo" class="input" type="date" title="结束日期" style="width:150px" @change="page = 1; load()" />
+            <input v-model="f.keyword" class="input" placeholder="姓名 / 单号（可选）" style="width:150px"
                    @keyup.enter="page = 1; load()" />
           </div>
         </div>
@@ -121,7 +170,7 @@ async function confirmAct() {
           </thead>
           <tbody>
             <tr v-for="r in rows" :key="r.id">
-              <td class="mono">{{ r.bizNo }}</td>
+              <td class="mono"><a class="src-tag" title="查看该员工对应台账" @click.prevent="goLedger(r)">{{ r.bizNo }}</a></td>
               <template v-if="tab === 'appeal'">
                 <td><span class="tag tag-neutral">{{ r.kind === 'OT' ? '加班补录' : '调休补录' }}</span></td>
                 <td><b>{{ r.name }}</b></td>
@@ -182,10 +231,14 @@ async function confirmAct() {
       <div class="form-item">
         <label class="form-label">凭证附件（{{ (detail.attachments || []).length }}）</label>
         <div class="flex gap2" style="flex-wrap:wrap">
-          <a v-for="a in detail.attachments" :key="a.id" class="btn btn-sm"
-             :href="`/api/attachments/${a.id}`" target="_blank" rel="noopener">
-            <Icon name="Eye" :size="14" />{{ a.fileName }}
-          </a>
+          <div class="att-grid">
+            <a v-for="a in detail.attachments" :key="a.id" class="att-thumb"
+               :href="fileUrl(a.id)" target="_blank" rel="noopener" :title="a.fileName">
+              <img v-if="(a.mime || '').startsWith('image/')" :src="fileUrl(a.id)" :alt="a.fileName" />
+              <span v-else class="att-file">PDF</span>
+              <em>{{ a.fileName }}</em>
+            </a>
+          </div>
           <span v-if="!(detail.attachments || []).length" class="sm muted">无附件</span>
         </div>
       </div>

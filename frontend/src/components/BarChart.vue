@@ -1,52 +1,102 @@
 <script setup>
 import { computed, ref } from 'vue'
+import Icon from './Icon.vue'
 
 const props = defineProps({
-  data: { type: Array, default: () => [] },   // [{label, v, sub?, detail?:[{name,v}]}]
-  height: { type: Number, default: 260 },
-  color: { type: String, default: 'var(--accent)' }
+  data: { type: Array, default: () => [] },   // [{label, v, detail?:[{name,v}]}]
+  height: { type: Number, default: 280 },
+  color: { type: String, default: 'var(--accent)' },
+  unit: { type: String, default: 'h' },
+  maxVisible: { type: Number, default: 10 },
+  full: Boolean
 })
 
-const W = 900
-const P = { l: 48, r: 20, t: 24, b: 40 }
 const hover = ref(-1)
-const ih = props.height - P.t - P.b
-const iw = W - P.l - P.r
+const fullscreen = ref(false)
+
+// 每个分类的最小宽度，保证斜排标签可读；分类多时靠容器横向滚动
+const BAR_W = 86
+const PAD_L = 72
+const PAD_R = 16
+const PAD_T = 26
+
+const innerW = computed(() => Math.max(props.full ? 1200 : 900, props.data.length * BAR_W + PAD_L + PAD_R))
+const padB = 112
+const ih = computed(() => props.height - PAD_T - padB)
 const max = computed(() => Math.max(1, ...props.data.map(d => Number(d.v) || 0)) * 1.18)
-const step = computed(() => iw / Math.max(1, props.data.length))
-const bw = computed(() => Math.min(step.value * 0.46, 58))
+const step = computed(() => (innerW.value - PAD_L - PAD_R) / Math.max(1, props.data.length))
+const bw = computed(() => Math.min(step.value * 0.5, 46))
+const extra = computed(() => Math.max(0, props.data.length - props.maxVisible))
+
+function label(d) {
+  const s = String(d.label || '未设置')
+  return s.length > 8 ? s.slice(0, 8) + '…' : s
+}
+function barX(i) { return PAD_L + step.value * i + (step.value - bw.value) / 2 }
+function barY(d) { return PAD_T + ih.value - (Number(d.v) / max.value) * ih.value }
+function barH(d) { return Math.max(2, (Number(d.v) / max.value) * ih.value) }
+function cx(i) { return PAD_L + step.value * i + step.value / 2 }
 </script>
 
 <template>
-  <div style="position:relative">
-    <svg :viewBox="`0 0 ${W} ${height}`" class="bar-chart" style="width:100%;height:auto;display:block">
-      <line :x1="P.l" :x2="W - P.r" :y1="P.t + ih" :y2="P.t + ih" stroke="var(--line-strong)" />
-      <g v-for="(d, i) in data" :key="i" @mouseenter="hover = i" @mouseleave="hover = -1">
-        <rect :x="P.l + step * i + (step - bw) / 2" :y="P.t"
-              :width="bw" :height="ih" fill="transparent" />
-        <rect :x="P.l + step * i + (step - bw) / 2"
-              :y="P.t + ih - (Number(d.v) / max) * ih"
-              :width="bw" :height="Math.max(2, (Number(d.v) / max) * ih)"
-              rx="6" :fill="color" :opacity="hover === -1 || hover === i ? 1 : .45"
-              style="transition: opacity .16s" />
-        <text :x="P.l + step * i + step / 2" :y="height - 14" text-anchor="middle"
-              font-size="11" fill="var(--text-3)">{{ d.label }}</text>
-        <text :x="P.l + step * i + step / 2" :y="P.t + ih - (Number(d.v) / max) * ih - 8"
-              text-anchor="middle" font-size="11" fill="var(--text-2)">{{ d.v }}</text>
-      </g>
-    </svg>
+  <div class="bc-wrap">
+    <div class="bc-tools">
+      <span v-if="extra" class="xs muted">默认展示前 {{ maxVisible }} 个，共 {{ data.length }} 个，可横向滚动</span>
+      <button v-if="!full" class="btn-reset" :title="`全屏查看 ${data.length} 个分类`" @click="fullscreen = true">
+        <Icon name="zoom" :size="14" />全屏
+      </button>
+    </div>
+
+    <div class="chart-scroll" :style="{ '--chart-min-width': innerW + 'px' }">
+      <svg :viewBox="`0 0 ${innerW} ${height}`" class="bar-chart"
+           :style="{ width: '100%', height: 'auto', display: 'block', minWidth: innerW + 'px' }">
+        <line :x1="PAD_L" :x2="innerW - PAD_R" :y1="PAD_T + ih" :y2="PAD_T + ih" stroke="var(--line-strong)" />
+
+        <g v-for="(d, i) in data" :key="i" @mouseenter="hover = i" @mouseleave="hover = -1">
+          <rect :x="PAD_L + step * i" :y="PAD_T" :width="step" :height="ih" fill="transparent" />
+          <rect :x="barX(i)" :y="barY(d)" :width="bw" :height="barH(d)" rx="6" :fill="color"
+                :opacity="hover === -1 || hover === i ? 1 : .45" style="transition: opacity .16s" />
+          <text :x="cx(i)" :y="barY(d) - 8" text-anchor="middle" font-size="11" fill="var(--text-2)">
+            {{ d.v }}
+          </text>
+          <!-- 横轴名称斜向展示，避免长岗位名互相压字 -->
+          <text :x="cx(i)" :y="PAD_T + ih + 18" text-anchor="end" font-size="11" fill="var(--text-3)"
+                :transform="`rotate(-30 ${cx(i)} ${PAD_T + ih + 18})`">
+            {{ label(d) }}
+          </text>
+        </g>
+      </svg>
+    </div>
 
     <div v-if="hover >= 0 && data[hover]" class="chart-tip"
-         :style="{ display: 'block', left: ((P.l + step * hover + step / 2) / W * 100) + '%', top: '6px' }">
+         :style="{ display: 'block', left: ((PAD_L + step * hover + step / 2) / innerW * 100) + '%', top: '28px' }">
       <div class="tip-title">{{ data[hover].label }}</div>
-      <div class="tip-row"><span>折算时长</span><b>{{ data[hover].v }} h</b></div>
+      <div class="tip-row"><span>折算时长</span><b>{{ data[hover].v }} {{ unit }}</b></div>
       <div v-for="(m, i) in (data[hover].detail || [])" :key="i" class="tip-row">
-        <span>{{ m.name }}</span><b>{{ m.v }} h</b>
+        <span>{{ m.name }}</span><b>{{ m.v }} {{ unit }}</b>
+      </div>
+      <div v-if="!(data[hover].detail || []).length" class="tip-row muted">
+        <span>暂无成员明细</span><b>—</b>
       </div>
     </div>
+
+    <!-- 全屏查看：同一组件递归渲染，放大尺寸、不滚动 -->
+    <teleport v-if="fullscreen" to="body">
+      <div class="chart-fullscreen">
+        <div class="cf-head">
+          <div class="card-title">岗位加班分布 <span class="card-sub">共 {{ data.length }} 个分类</span></div>
+          <button class="btn" @click="fullscreen = false"><Icon name="close" :size="16" />关闭</button>
+        </div>
+        <div class="cf-body">
+          <BarChart :data="data" :height="560" :color="color" :unit="unit" full />
+        </div>
+      </div>
+    </teleport>
   </div>
 </template>
 
 <style>
-.bar-chart + .chart-tip { position: absolute; transform: translateX(-50%); pointer-events: none; }
+.bc-wrap { position: relative; }
+.bc-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 0 2px 6px; }
+.bc-wrap .chart-tip { position: absolute; transform: translateX(-50%); pointer-events: none; z-index: 30; }
 </style>

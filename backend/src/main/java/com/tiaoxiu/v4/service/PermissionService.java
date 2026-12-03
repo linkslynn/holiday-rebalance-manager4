@@ -46,6 +46,27 @@ public class PermissionService {
         return m != null && Boolean.TRUE.equals(m.get(action));
     }
 
+    /**
+     * 按「菜单码 + 动作」判定：动作位存放在子资源行（如 ledger-overtime.create）上，
+     * 菜单行只有 can_view。因此先查动作资源，查不到再回落到菜单行的 view。
+     */
+    public boolean canAction(List<String> roles, String code, String action) {
+        if (roles == null || roles.isEmpty()) return false;
+        Map<String, Map<String, Object>> all = ofRoles(roles);
+        Map<String, Object> act = all.get(code + "." + action);
+        if (act != null) {
+            // 动作资源出现在授权清单里即视为允许：
+            // 管理侧写具体动作位（can_create=1），员工侧写"列入清单"（can_view=1）
+            return Boolean.TRUE.equals(act.get(action)) || Boolean.TRUE.equals(act.get("view"));
+        }
+        Map<String, Object> menu = all.get(code);
+        if (menu != null) {
+            if ("view".equals(action)) return Boolean.TRUE.equals(menu.get("view"));
+            return Boolean.TRUE.equals(menu.get(action));
+        }
+        return false;
+    }
+
     public List<Map<String, Object>> tree() {
         List<Map<String, Object>> all = db.list("""
             SELECT id, code, name, type, parent_id, route, sort FROM resources ORDER BY sort, id

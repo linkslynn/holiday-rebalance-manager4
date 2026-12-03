@@ -1,7 +1,9 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
 import Modal from '../components/Modal.vue'
+import RichEditor from '../components/RichEditor.vue'
+import MultiPicker from '../components/MultiPicker.vue'
 import AttachBox from '../components/AttachBox.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
@@ -13,18 +15,51 @@ const loading = ref(false)
 const current = ref(null)
 const composing = ref(false)
 const busy = ref(false)
+const DRAFT_KEY = 'tx4.draft.announce'
 const form = ref({ title: '', bodyHtml: '', scopeType: 'ALL', scope: [] })
+function saveDraft() { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(form.value)) } catch (e) {} }
+function readDraft() {
+  try { const v = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null'); return v && (v.title || v.bodyHtml) ? v : null } catch (e) { return null }
+}
+function clearDraft() { try { sessionStorage.removeItem(DRAFT_KEY) } catch (e) {} }
+
 const targets = ref({ roles: [], positions: [], users: [] })
+const kw = ref('')
+const shownRows = computed(() => {
+  const k = kw.value.trim().toLowerCase()
+  if (!k) return rows.value
+  return rows.value.filter(r => [
+    r.title, r.body, r.content, r.summary, EVENT_LABEL[r.type] || r.type
+  ].filter(Boolean).join(' ').toLowerCase().includes(k))
+})
+const roleOptions = computed(() => (targets.value.roles || []).map(r => ({ value: r.code, label: r.name })))
+const positionOptions = computed(() => (targets.value.positions || []).map(p => ({ value: p.name, label: p.name })))
+const userOptions = computed(() => (targets.value.users || []).map(u => ({
+  value: String(u.id), label: `${u.name}（${u.department || ''}）`
+})))
 const imgAtts = ref([])
 
 async function load() {
   loading.value = true
   try {
-    const d = await api.get('/messages/timeline', { limit: 40 })
+    const d = await api.get('/messages/timeline', {
+      limit: 200,
+      keyword: kw.value.trim() || undefined
+    })
     rows.value = d.rows
     unread.value = d.unread
   } finally { loading.value = false }
 }
+let kwTimer = null
+watch(kw, () => {
+  clearTimeout(kwTimer)
+  kwTimer = setTimeout(() => { load() }, 300)
+})
+
+onMounted(() => {
+  watch(form, () => { if (composing.value) saveDraft() }, { deep: true })
+})
+
 onMounted(load)
 
 async function open(r) {
@@ -55,6 +90,7 @@ async function publish() {
     await api.post('/announcements', { ...form.value, bodyHtml: html + imgs })
     toast('公告已发布')
     composing.value = false
+    clearDraft()
     form.value = { title: '', bodyHtml: '', scopeType: 'ALL', scope: [] }
     imgAtts.value = []
     load()
@@ -71,6 +107,7 @@ const EVENT_LABEL = {
   <div>
     <PageHead title="消息" desc="审批结果、公告与系统通知都在这里；点击标题展开详情。">
       <template #actions>
+        <input v-model="kw" class="input" placeholder="搜索标题或内容…" style="width:220px" />
         <button class="btn" @click="readAll">全部已读</button>
         <button v-if="isAdmin" class="btn btn-primary" @click="openCompose">
           <Icon name="plus" :size="16" />发布公告
@@ -84,7 +121,7 @@ const EVENT_LABEL = {
         <button class="icon-btn" title="刷新" @click="load"><Icon name="refresh" :size="16" /></button>
       </div>
       <div class="card-body" style="padding-top:0">
-        <div v-for="r in rows" :key="r.kind + r.id" class="msg-row" :class="{ unread: !r.readAt }" @click="open(r)">
+        <div v-for="r in shownRows" :key="r.kind + r.id" class="msg-row" :class="{ unread: !r.readAt }" @click="open(r)">
           <div class="msg-dot" v-if="!r.readAt"></div>
           <div class="msg-body">
             <div class="msg-title">
@@ -95,7 +132,9 @@ const EVENT_LABEL = {
           </div>
           <Icon name="arrow" :size="16" />
         </div>
-        <div v-if="!rows.length && !loading" class="empty"><div class="t1">还没有消息</div></div>
+        <div v-if="!shownRows.length && !loading" class="empty">
+          <div class="t1">{{ kw ? '没有匹配的消息' : '还没有消息' }}</div>
+        </div>
       </div>
     </div>
 
@@ -111,37 +150,39 @@ const EVENT_LABEL = {
         <label class="form-label"><span class="req">*</span>标题</label>
         <input v-model="form.title" class="input" placeholder="一句话说清这条通知" />
       </div>
-      <div class="form-item">
-        <label class="form-label">通知范围</label>
-        <select v-model="form.scopeType" class="select" style="width:200px">
-          <option value="ALL">全体用户</option>
-          <option value="ROLE">按角色</option>
-          <option value="POSITION">按岗位</option>
-          <option value="USER">指定人员</option>
-        </select>
-      </div>
-      <div v-if="form.scopeType === 'ROLE'" class="form-item">
-        <label class="form-label">选择角色</label>
-        <select v-model="form.scope" class="select" multiple size="3">
-          <option v-for="r in targets.roles" :key="r.code" :value="r.code">{{ r.name }}</option>
-        </select>
-      </div>
-      <div v-if="form.scopeType === 'POSITION'" class="form-item">
-        <label class="form-label">选择岗位</label>
-        <select v-model="form.scope" class="select" multiple size="4">
-          <option v-for="p in targets.positions" :key="p.name" :value="p.name">{{ p.name }}</option>
-        </select>
-      </div>
-      <div v-if="form.scopeType === 'USER'" class="form-item">
-        <label class="form-label">选择人员</label>
-        <select v-model="form.scope" class="select" multiple size="5">
-          <option v-for="u in targets.users" :key="u.id" :value="String(u.id)">{{ u.name }}（{{ u.department }}）</option>
-        </select>
+      <div class="scope-row">
+        <div class="form-item">
+          <label class="form-label">通知范围</label>
+          <select v-model="form.scopeType" class="select" @change="form.scope = []">
+            <option value="ALL">全体用户</option>
+            <option value="ROLE">按角色</option>
+            <option value="POSITION">按岗位</option>
+            <option value="USER">指定人员</option>
+          </select>
+        </div>
+        <div v-if="form.scopeType === 'ROLE'" class="form-item">
+          <label class="form-label"><span class="req">*</span>选择角色</label>
+          <MultiPicker v-model="form.scope" :options="roleOptions" placeholder="搜索或选择角色" />
+        </div>
+        <div v-else-if="form.scopeType === 'POSITION'" class="form-item">
+          <label class="form-label"><span class="req">*</span>选择岗位</label>
+          <MultiPicker v-model="form.scope" :options="positionOptions" placeholder="搜索或选择岗位" />
+        </div>
+        <div v-else-if="form.scopeType === 'USER'" class="form-item">
+          <label class="form-label"><span class="req">*</span>选择人员</label>
+          <MultiPicker v-model="form.scope" :options="userOptions" placeholder="输入姓名/部门搜索，或点选" />
+        </div>
+        <div v-else class="form-item">
+          <label class="form-label">&nbsp;</label>
+          <div class="form-tip">全体在职员工都会收到这条公告</div>
+        </div>
       </div>
       <div class="form-item">
         <label class="form-label"><span class="req">*</span>正文（支持 HTML）</label>
-        <textarea v-model="form.bodyHtml" class="input" rows="7"
-                  placeholder="<p>支持 <b>加粗</b>、<ul><li>列表</li></ul>，也可在此上传图片"></textarea>
+        <RichEditor v-model="form.bodyHtml" />
+        <div class="form-tip" style="margin-top:6px">
+          支持字号、颜色、加粗、列表、缩进、对齐与插图；保存时服务端会过滤脚本等危险内容。
+        </div>
         <div class="form-tip">发布后按范围推送给对应员工，可查看已读情况。</div>
       </div>
       <div class="form-item">
@@ -163,4 +204,6 @@ const EVENT_LABEL = {
 .msg-content { font-size: var(--fs-sm); line-height: 1.85; color: var(--text-2); }
 .msg-content b, .msg-content strong { color: var(--text); }
 .msg-content img { max-width: 100%; border-radius: 8px; }
+.scope-row { display: grid; grid-template-columns: 200px 1fr; gap: 0 16px; align-items: start; }
+@media (max-width: 760px) { .scope-row { grid-template-columns: 1fr; } }
 </style>

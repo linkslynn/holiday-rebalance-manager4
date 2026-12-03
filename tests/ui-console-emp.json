@@ -1,0 +1,119 @@
+[
+  {
+    "route": "#/dashboard",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/my-balance",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/my-overtime",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/my-leave",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/appeal-overtime",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/appeal-leave",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/my-applications",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/messages",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  },
+  {
+    "route": "#/profile",
+    "ok": false,
+    "info": {
+      "title": "",
+      "cards": 0,
+      "rows": 0,
+      "empty": "",
+      "loading": false,
+      "hash": ""
+    },
+    "errors": []
+  }
+]

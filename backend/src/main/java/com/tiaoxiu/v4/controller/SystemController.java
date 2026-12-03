@@ -6,9 +6,12 @@ import com.tiaoxiu.v4.common.R;
 import com.tiaoxiu.v4.service.ConfigService;
 import com.tiaoxiu.v4.service.LogService;
 import com.tiaoxiu.v4.service.PermissionService;
+import com.tiaoxiu.v4.service.RoleAdminService;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -19,12 +22,14 @@ public class SystemController {
     private final ConfigService cfg;
     private final PermissionService perms;
     private final LogService logs;
+    private final RoleAdminService roleAdmin;
 
-    public SystemController(Db db, ConfigService cfg, PermissionService perms, LogService logs) {
+    public SystemController(Db db, ConfigService cfg, PermissionService perms, LogService logs, RoleAdminService roleAdmin) {
         this.db = db;
         this.cfg = cfg;
         this.perms = perms;
         this.logs = logs;
+        this.roleAdmin = roleAdmin;
     }
 
     // ---------- 配置 ----------
@@ -52,11 +57,54 @@ public class SystemController {
     @GetMapping("/roles")
     public R roles() {
         Ctx.requireAdmin();
-        return R.ok(db.list("""
-            SELECT r.id, r.code, r.name, r.description, r.builtin, r.sort,
-                   (SELECT COUNT(*) FROM user_roles ur WHERE ur.role_id = r.id) AS user_count
-            FROM roles r ORDER BY r.sort, r.id
-            """));
+        return R.ok(roleAdmin.list());
+    }
+
+    @PostMapping("/roles")
+    public R createRole(@RequestBody Map<String, Object> b) {
+        return R.ok(roleAdmin.create(str(b.get("name")), str(b.get("description"))));
+    }
+
+    @PutMapping("/roles/{id}")
+    public R renameRole(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        roleAdmin.rename(id, str(b.get("name")), str(b.get("description")));
+        return R.ok();
+    }
+
+    @DeleteMapping("/roles/{id}")
+    public R deleteRole(@PathVariable long id) {
+        roleAdmin.delete(id);
+        return R.ok();
+    }
+
+    @GetMapping("/roles/{id}/users")
+    public R roleUsers(@PathVariable long id,
+                       @RequestParam(required = false) String keyword,
+                       @RequestParam(defaultValue = "1") int page,
+                       @RequestParam(defaultValue = "20") int size) {
+        Ctx.requireAdmin();
+        return R.ok(roleAdmin.users(id, keyword, page, size));
+    }
+
+    @GetMapping("/roles/{id}/candidates")
+    public R roleCandidates(@PathVariable long id, @RequestParam(required = false) String keyword) {
+        Ctx.requireAdmin();
+        return R.ok(roleAdmin.candidates(id, keyword));
+    }
+
+    @PostMapping("/roles/{id}/users")
+    public R assignUsers(@PathVariable long id, @RequestBody Map<String, Object> b) {
+        @SuppressWarnings("unchecked")
+        List<Object> raw = (List<Object>) b.get("userIds");
+        List<Long> ids = new ArrayList<>();
+        if (raw != null) for (Object o : raw) ids.add(Long.parseLong(String.valueOf(o)));
+        return R.ok(roleAdmin.assignUsers(id, ids));
+    }
+
+    @DeleteMapping("/roles/{id}/users/{userId}")
+    public R removeUser(@PathVariable long id, @PathVariable long userId) {
+        roleAdmin.removeUser(id, userId);
+        return R.ok();
     }
 
     @GetMapping("/roles/{id}/resources")
@@ -74,6 +122,8 @@ public class SystemController {
         logs.audit("角色与权限", "UPDATE", "角色 #" + id, null, Map.of("count", items == null ? 0 : items.size()));
         return R.ok();
     }
+
+    private static String str(Object o) { return o == null ? null : String.valueOf(o); }
 
     // ---------- 日志 ----------
     @GetMapping("/logs/audit")

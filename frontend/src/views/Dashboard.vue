@@ -2,6 +2,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import PageHead from '../components/PageHead.vue'
+import PendingCard from '../components/PendingCard.vue'
 import Battery from '../components/Battery.vue'
 import BarChart from '../components/BarChart.vue'
 import LineChart from '../components/LineChart.vue'
@@ -201,6 +202,7 @@ const greeting = computed(() => {
 
   <!-- ============ 员工侧 ============ -->
   <div v-else-if="mine">
+    <PendingCard />
     <PageHead :title="`${greeting}，${state.user?.name}`"
               :desc="`${state.user?.department || ''} · ${state.user?.position || ''} · 余额实时来自台账`">
       <template #actions>

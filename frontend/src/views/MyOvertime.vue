@@ -1,10 +1,11 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
 import DisputeModal from '../components/DisputeModal.vue'
 import { api } from '../api'
+import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { fmt, toast, DAY_LABEL } from '../store'
 
 const rows = ref([])
@@ -12,15 +13,68 @@ const total = ref(0)
 const page = ref(1)
 const size = ref(20)
 const sum = ref(0)
-const f = ref({ keyword: '', dateFrom: '', dateTo: '' })
+const ORIGIN_LABEL = { '-1': '作废', '0': '正常录入', '1': '补录', '2': '导入' }
+function originLabel(o) { return ORIGIN_LABEL[String(o)] || '正常录入' }
+
+const f = ref({ keyword: '', dateFrom: '', dateTo: '', sort: 'date', order: 'desc' })
 const dispute = ref(null)
+const voidOpen = ref(false)
 const loading = ref(false)
+const normalRows = computed(() => rows.value.filter(r => r.status !== 'VOID'))
+const voidRows = computed(() => rows.value.filter(r => r.status === 'VOID'))
+
+function sortKeys() { return (f.value.sort || '').split(',').filter(Boolean) }
+function sortDirs() { return (f.value.order || '').split(',').filter(Boolean) }
+
+/** 该列是否参与排序：返回 asc / desc / '' */
+function sortDir(field) {
+  const i = sortKeys().indexOf(field)
+  return i < 0 ? '' : (sortDirs()[i] || 'desc')
+}
+function sortIcon(field) {
+  const d = sortDir(field)
+  return d === 'asc' ? '▲' : d === 'desc' ? '▼' : '⇅'
+}
+
+function setSort(field) {
+  // 首次点击设为主排序；点另一列追加为次排序；同一列点击切方向；已有两列时替换次列
+  const keys = sortKeys(), dirs = sortDirs()
+  const i = keys.indexOf(field)
+  if (i >= 0) {
+    dirs[i] = (dirs[i] || 'desc') === 'asc' ? 'desc' : 'asc'
+  } else if (keys.length === 0) {
+    keys.push(field); dirs.push('desc')
+  } else if (keys.length === 1) {
+    keys.push(field); dirs.push('desc')
+  } else {
+    keys[1] = field; dirs[1] = 'desc'
+  }
+  f.value.sort = keys.join(',')
+  f.value.order = dirs.join(',')
+  if (typeof page !== 'undefined' && page.value) page.value = 1
+  if (typeof syncUrl === 'function') syncUrl()
+  load()
+}
+
+function goAppeal(r) {
+  if (r.appealId) location.hash = '#/my-applications?appealId=' + r.appealId
+  else if (r.disputeId) location.hash = '#/my-applications?disputeId=' + r.disputeId
+  else location.hash = '#/my-applications'
+}
+
+function flashFromUrl() {
+  const aid = hashParam('appealId')
+  if (!aid) return
+  const idx = (rows.value || []).findIndex(r => String(r.appealId) === aid)
+  if (idx >= 0) flashRowAtRetry(idx, 15, aid)
+}
 
 async function load() {
   loading.value = true
   try {
     const d = await api.get('/overtime', { ...f.value, page: page.value, size: size.value })
     rows.value = d.rows
+    flashFromUrl()
     total.value = d.total
     sum.value = d.rows.reduce((a, r) => a + Number(r.convertedHours || 0), 0)
   } finally {
@@ -80,12 +134,16 @@ function timeText(r) {
         <table class="table table-center">
           <thead>
             <tr>
-              <th>加班日期</th><th>日类型</th><th>加班时段</th><th>打卡时间</th>
-              <th>加班时长</th><th>折算系数</th><th>折算时长</th><th>备注</th><th>操作</th>
+              <th class="sortable" @click="setSort('date')">日期<i class="sort-ind" :class="{ on: sortDir('date') }">{{ sortIcon('date') }}</i></th>
+              <th>日类型</th><th>加班时段</th><th>打卡时间</th>
+              <th class="sortable" @click="setSort('hours')">加班时长<i class="sort-ind" :class="{ on: sortDir('hours') }">{{ sortIcon('hours') }}</i></th>
+              <th>折算系数</th>
+              <th class="sortable" @click="setSort('converted')">折算时长<i class="sort-ind" :class="{ on: sortDir('converted') }">{{ sortIcon('converted') }}</i></th>
+              <th>来源</th><th>备注</th><th>操作</th>
             </tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.id" :class="{ 'row-void': r.status === 'VOID' }">
+            <tr v-for="r in normalRows" :key="r.id" :class="{ 'row-void': r.status === 'VOID' }" :data-appeal="r.appealId">
               <td><b>{{ r.overtimeDate }}</b></td>
               <td><span class="tag tag-neutral">{{ DAY_LABEL[r.dayType] || r.dayType }}</span></td>
               <td class="sm">{{ timeText(r) }}</td>
@@ -93,7 +151,15 @@ function timeText(r) {
               <td class="num">{{ fmt(r.rawHours) }}</td>
               <td class="num">{{ r.ratio === null ? '—' : r.ratio }}</td>
               <td class="num"><b class="num-pos">{{ fmt(r.convertedHours) }}</b></td>
-              <td class="sm muted" style="max-width:220px">{{ r.remark || '—' }}</td>
+              <td>
+                <span class="tag tag-neutral"
+                      :style="{ cursor: r.appealId ? 'pointer' : 'default' }"
+                      :title="r.appealId ? '点击查看对应申请' : ''"
+                      @click="goAppeal(r)">{{ originLabel(r.origin) }}</span>
+              </td>
+              <td class="sm muted">
+                {{ r.remark || '—' }}
+              </td>
               <td>
                 <button v-if="r.status === 'NORMAL'" class="ibtn" title="对这条记录有疑问（举手）" @click="openDispute(r)">
                   <Icon name="hand" :size="16" />
@@ -110,6 +176,25 @@ function timeText(r) {
           </tbody>
         </table>
       </div>
+      <div v-if="voidRows.length" class="void-fold">
+        <button class="btn-reset" @click="voidOpen = !voidOpen">
+          {{ voidOpen ? '收起' : '展开' }}已作废 {{ voidRows.length }} 条
+        </button>
+        <div v-if="voidOpen" class="table-wrap" style="margin-top:8px">
+          <table class="table table-center">
+            <thead><tr><th>日期</th><th>时段</th><th>时长/折算</th><th>作废原因</th><th>操作</th></tr></thead>
+            <tbody>
+              <tr v-for="r in voidRows" :key="r.id">
+                <td class="sm">{{ r.overtimeDate || r.useDate }}</td>
+                <td class="sm">{{ (r.startTime || '').slice(0,5) }}-{{ (r.endTime || '').slice(0,5) }}</td>
+                <td class="num">{{ r.hours ? fmt(r.hours) : fmt(r.convertedHours) }}</td>
+                <td class="sm muted">{{ r.voidReason || '—' }}</td>
+                <td><button class="ibtn" title="对作废记录提出疑问（申诉）" @click="openDispute(r)"><Icon name="hand" :size="15" /></button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
       <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
     </div>
 
@@ -120,4 +205,8 @@ function timeText(r) {
 <style>
 tr.row-void td { text-decoration: line-through; color: var(--text-3); }
 tr.row-void td .tag { text-decoration: none; }
+.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.sortable:hover { color: var(--accent-text); }
+.sort-ind { font-style: normal; font-size: 10px; margin-left: 3px; color: var(--text-3); opacity: .55; }
+.sort-ind.on { color: var(--accent); opacity: 1; }
 </style>

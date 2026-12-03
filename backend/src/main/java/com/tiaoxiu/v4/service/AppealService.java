@@ -45,13 +45,37 @@ public class AppealService {
 
         // 先用正式规则预校验一次，避免脏申请流入审批
         if ("OT".equals(kind)) {
-            overtime.prepare(new OvertimeService.OtReq(me.id(), s(payload, "date"), s(payload, "mode"),
-                    s(payload, "start"), s(payload, "end"), s(payload, "clock"), d(payload, "convertedHours"),
-                    s(payload, "remark"), null));
+            Map<String, Object> v = overtime.prepare(new OvertimeService.OtReq(me.id(), s(payload, "date"),
+                    s(payload, "mode"), s(payload, "start"), s(payload, "end"), s(payload, "clock"),
+                    d(payload, "convertedHours"), s(payload, "remark"), null, s(payload, "calcMode")));
+            // 把校验后的折算结果固化进 payload：审批列表直接展示，避免前端猜
+            payload.put("convertedHours", v.get("converted"));
+            payload.put("hours", v.get("rawHours"));
+            payload.put("deducted", v.get("deducted"));
+            payload.put("dayType", v.get("dayType"));
+            payload.put("ratio", v.get("ratio"));
+            // P1-02：提交阶段就拦截与正式台账/在途申请重复的时段
+            overtime.assertNotDuplicated(me.id(), s(payload, "date"), s(payload, "start"));
         } else {
-            leave.prepare(new LeaveService.LvReq(me.id(), s(payload, "date"), s(payload, "start"),
-                    s(payload, "end"), s(payload, "remark"), null));
+            Map<String, Object> v = leave.prepare(new LeaveService.LvReq(me.id(), s(payload, "date"),
+                    s(payload, "start"), s(payload, "end"), s(payload, "remark"), null, s(payload, "calcMode")));
+            payload.put("hours", v.get("hours"));
+            payload.put("rawHours", v.get("rawHours"));
+            payload.put("deducted", v.get("deducted"));
+            // 余额不足在提交阶段就拦（不允许出现透支申请）
+            leave.checkBalance(me.id(), ((Number) v.get("hours")).doubleValue(), null);
         }
+
+        // 幂等：5 分钟内同类型同 payload 的重复提交直接返回原单（防连点）
+        Map<String, Object> dup = db.one("""
+            SELECT id FROM appeals
+            WHERE user_id = :uid AND kind = :kind AND status = 'PENDING'
+              AND payload = CAST(:payload AS JSON)
+              AND created_at >= DATE_SUB(NOW(), INTERVAL 5 MINUTE)
+            ORDER BY id DESC LIMIT 1
+            """, new MapSqlParameterSource("uid", me.id()).addValue("kind", kind)
+                .addValue("payload", json(payload)));
+        if (dup != null) return detail(Db.lng(dup, "id"));
 
         String no = nextNo(kind.equals("OT") ? "AP" : "AP");
         Long id = db.insert("""
@@ -86,6 +110,14 @@ public class AppealService {
             if ("PENDING".equals(s(f, "status"))) w.append(" AND a.status = 'PENDING' ");
             else if ("ENDED".equals(s(f, "status"))) w.append(" AND a.status <> 'PENDING' ");
             else { w.append(" AND a.status = :st "); p.put("st", s(f, "status")); }
+        }
+        if (s(f, "dateFrom") != null && !s(f, "dateFrom").isBlank()) {
+            w.append(" AND JSON_UNQUOTE(JSON_EXTRACT(a.payload, '$.date')) >= :df ");
+            p.put("df", s(f, "dateFrom"));
+        }
+        if (s(f, "dateTo") != null && !s(f, "dateTo").isBlank()) {
+            w.append(" AND JSON_UNQUOTE(JSON_EXTRACT(a.payload, '$.date')) <= :dt ");
+            p.put("dt", s(f, "dateTo"));
         }
         if (s(f, "keyword") != null && !s(f, "keyword").isBlank()) {
             w.append(" AND (u.name LIKE :kw OR a.biz_no LIKE :kw) "); p.put("kw", "%" + s(f, "keyword").trim() + "%");
@@ -123,13 +155,30 @@ public class AppealService {
         long uid = Db.lng(r, "userId");
         String kind = Db.str(r, "kind");
 
+        // 审批前先查冲突：命中冲突只置状态并回消息，不靠抛异常表达业务分支（避免事务被标记回滚）
+        if ("OT".equals(kind) && overtime.isDuplicated(uid, s(pl, "date"), s(pl, "start"))) {
+            String msg = "入账冲突：该员工当天同一开始时间已有正式加班记录，未重复入账";
+            markReviewed(id, "CONFLICT", msg);
+            notify.push(uid, "APPEAL_RESULT", "你的补录出现入账冲突", msg + "。如认为原记录有误，请改用「记录疑问」提交更正。",
+                    "my-applications", Db.str(r, "bizNo"));
+            logs.audit("补录审批", "CONFLICT", Db.str(r, "bizNo"), null, Map.of("reason", msg));
+            return detail(id);
+        }
+
         try {
             if ("OT".equals(kind)) {
                 overtime.create(new OvertimeService.OtReq(uid, s(pl, "date"), s(pl, "mode"), s(pl, "start"),
-                        s(pl, "end"), s(pl, "clock"), d(pl, "convertedHours"), s(pl, "remark"), id), "APPEAL");
+                        s(pl, "end"), s(pl, "clock"), d(pl, "convertedHours"), s(pl, "remark"), id,
+                        s(pl, "calcMode")), "APPEAL");
             } else {
-                leave.create(new LeaveService.LvReq(uid, s(pl, "date"), s(pl, "start"), s(pl, "end"),
-                        s(pl, "remark"), id), "APPEAL");
+                try {
+                    leave.create(new LeaveService.LvReq(uid, s(pl, "date"), s(pl, "start"), s(pl, "end"),
+                            s(pl, "remark"), id, s(pl, "calcMode")), "APPEAL");
+                } catch (BizException be) {
+                    if (be.getMessage() != null && be.getMessage().contains("余额不足"))
+                        throw new BizException("无法通过：" + be.getMessage() + "，请驳回或调整后重提");
+                    throw be;
+                }
             }
         } catch (BizException e) {
             if (e.getMessage() != null && e.getMessage().contains("已有加班记录")) {

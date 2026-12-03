@@ -1,12 +1,14 @@
 import { reactive, computed } from 'vue'
 import { api, getToken, setToken } from './api'
+import { applyTheme as applyThemeName, resolveTheme, getMode, cycleTheme, autoTheme, setManual, setAuto } from './theme'
 
 export const state = reactive({
   user: null,
   roles: [],
   perms: {},
   meta: { departments: [], positions: [], staff: [], rules: {}, configs: [], pending: {} },
-  theme: localStorage.getItem('tx4.theme') || 'dark',
+  theme: resolveTheme(),
+  themeMode: getMode(),
   toasts: [],
   booted: false
 })
@@ -21,18 +23,43 @@ export const roleLabel = computed(() =>
 
 export function can(code, action = 'view') {
   if (!code) return true
+  // 与后端 canAction 同口径：动作资源被列入授权即视为允许
+  const act = state.perms[code + '.' + action]
+  if (act) return !!(act[action] || act.view)
   const p = state.perms[code]
   if (!p) return false
   return !!p[action]
 }
 
-export function applyTheme(t) {
-  state.theme = t
-  document.documentElement.setAttribute('data-theme', t)
-  localStorage.setItem('tx4.theme', t)
-}
+/** 手动切换（自动 → 浅色 → 深色 → 自动） */
 export function toggleTheme() {
-  applyTheme(state.theme === 'dark' ? 'light' : 'dark')
+  const r = cycleTheme()
+  state.theme = r.theme
+  state.themeMode = r.mode
+  return r
+}
+
+/** 显式设置：mode='auto' 或指定主题名 */
+export function setThemeMode(mode, name) {
+  if (mode === 'auto') {
+    state.theme = setAuto()
+    state.themeMode = 'auto'
+  } else {
+    state.theme = setManual(name)
+    state.themeMode = 'manual'
+  }
+  return state.theme
+}
+
+/** 定时器：自动模式下按时间点切换（每分钟检查一次） */
+let themeTimer = null
+export function startThemeWatcher() {
+  if (themeTimer) return
+  themeTimer = setInterval(() => {
+    if (state.themeMode !== 'auto') return
+    const t = autoTheme()
+    if (t !== state.theme) state.theme = applyThemeName(t)
+  }, 60 * 1000)
 }
 
 let toastSeq = 0
@@ -82,7 +109,8 @@ export async function refreshPending() {
 export async function boot() {
   if (state.booted) return
   state.booted = true
-  applyTheme(state.theme)
+  state.theme = applyThemeName(state.theme)
+  startThemeWatcher()
   if (!getToken()) return
   try {
     await loadMe()

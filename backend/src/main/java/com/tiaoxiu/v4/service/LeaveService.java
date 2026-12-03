@@ -44,6 +44,12 @@ public class LeaveService {
         if (str(f, "dept") != null && !str(f, "dept").isBlank()) { w.append(" AND u.department = :dept "); where.put("dept", str(f, "dept")); }
         if (str(f, "position") != null && !str(f, "position").isBlank()) { w.append(" AND u.position = :pos "); where.put("pos", str(f, "position")); }
         if (str(f, "userId") != null) { w.append(" AND l.user_id = :uid "); where.put("uid", Long.parseLong(str(f, "userId"))); }
+        if (str(f, "hours") != null && !str(f, "hours").isBlank()) {
+            w.append(" AND l.hours = :hrs "); where.put("hrs", Double.parseDouble(str(f, "hours").trim()));
+        }
+        if (str(f, "origin") != null && !str(f, "origin").isBlank()) {
+            w.append(" AND l.origin = :org "); where.put("org", Integer.parseInt(str(f, "origin").trim()));
+        }
         if ("NORMAL".equals(str(f, "status")) || "VOID".equals(str(f, "status"))) {
             w.append(" AND l.status = :st "); where.put("st", str(f, "status"));
         }
@@ -57,11 +63,35 @@ public class LeaveService {
         return db.page("SELECT COUNT(*) " + base,
                 """
                 SELECT l.id, l.biz_no, l.user_id, u.name, u.username, u.department, u.position,
-                       l.use_date, l.start_time, l.end_time, l.hours, l.status, l.remark,
-                       l.source, l.void_reason, l.created_at, op.name AS operator
-                """ + base + " ORDER BY l.use_date DESC, l.id DESC",
+                       l.use_date, l.start_time, l.end_time, l.hours, l.raw_hours, l.deducted_hours,
+                       l.calc_mode, l.status, l.remark,
+                       l.source, l.origin, l.appeal_id AS appealId, l.dispute_id AS disputeId, l.void_reason, l.created_at, op.name AS operator
+                """ + base + " ORDER BY " + orderBy(f, "l", "u") + ", l.id DESC",
                 new MapSqlParameterSource(where), page, size);
     }
+
+    /** 排序白名单（字段白名单映射，杜绝 SQL 注入）。 */
+    /** 排序白名单：支持 sort=a,b 双列组合，字段名只做映射，不拼 SQL。 */
+    static String orderBy(Map<String, Object> f, String alias, String userAlias) {
+        String[] keys = (str(f, "sort") == null ? "" : str(f, "sort")).split(",");
+        String[] dirs = (str(f, "order") == null ? "" : str(f, "order")).split(",");
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < Math.min(keys.length, 2); i++) {
+            String col = switch (keys[i].trim()) {
+                case "date" -> alias + ".use_date";
+                case "name" -> userAlias + ".name";
+                case "hours" -> alias + ".hours";
+                
+                case "created" -> alias + ".created_at";
+                default -> alias + ".use_date";
+            };
+            String dir = (i < dirs.length && "asc".equalsIgnoreCase(dirs[i].trim())) ? "ASC" : "DESC";
+            if (sb.length() > 0) sb.append(", ");
+            sb.append(col).append(" ").append(dir);
+        }
+        return sb.length() == 0 ? alias + ".use_date DESC" : sb.toString();
+    }
+
 
     public Map<String, Object> get(long id) {
         Map<String, Object> r = db.one("""
@@ -72,7 +102,7 @@ public class LeaveService {
         return r;
     }
 
-    public record LvReq(Long userId, String date, String start, String end, String remark, Long appealId) {}
+    public record LvReq(Long userId, String date, String start, String end, String remark, Long appealId, String calcMode) {}
 
     public Map<String, Object> prepare(LvReq r) {
         if (r.userId() == null) throw new BizException("请选择员工");
@@ -86,16 +116,19 @@ public class LeaveService {
         if (!"ACTIVE".equals(Db.str(u, "status")))
             throw new BizException("该账号当前状态不可录入数据");
 
+        String calcMode = RuleService.STANDARD.equalsIgnoreCase(r.calcMode()) ? RuleService.STANDARD : RuleService.AUTO;
         String dt = holidays.dayType(d);
         if ("RESTDAY".equals(dt) || "HOLIDAY".equals(dt) || "LEGAL".equals(dt))
             throw new BizException("调休不能选择节假日或周末（补班日除外），该日类型为："
                     + ("HOLIDAY".equals(dt) || "LEGAL".equals(dt) ? "法定节假日" : "法定休息日"));
 
-        String err = rule.leaveSpanError(r.start(), r.end());
-        if (!err.isBlank()) throw new BizException(err);
+        RuleService.Span sp = rule.leaveSpan(r.start(), r.end(), calcMode);
+        if (!sp.ok()) throw new BizException(sp.err());
         int s = RuleService.tmin(r.start()), e = RuleService.tmin(r.end());
         if (s % 30 != 0 || e % 30 != 0) throw new BizException("调休时间仅支持 30 分钟为一跳");
-        double hours = BalanceService.round((e - s) / 60.0);
+        double hours = sp.hours();
+        if (RuleService.STANDARD.equals(calcMode) && (r.remark() == null || r.remark().isBlank()))
+            throw new BizException("标准模式按区间总时长计算，必须在备注中说明休息时间未休息的原因");
 
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("userId", r.userId());
@@ -103,21 +136,50 @@ public class LeaveService {
         out.put("start", LocalTime.parse(pad(r.start())));
         out.put("end", LocalTime.parse(pad(r.end())));
         out.put("hours", hours);
+        out.put("rawHours", sp.rawHours());
+        out.put("deducted", sp.deducted());
+        out.put("calcMode", calcMode);
         out.put("remark", r.remark());
         out.put("dayType", dt);
         return out;
     }
 
+    /** 不允许透支：可用余额必须覆盖本次使用时长（excludeId 用于编辑时排除自身原时长）。 */
+    public void checkBalance(Long userId, double hours, Long excludeId) {
+        double usedExclude = 0;
+        if (excludeId != null) {
+            Map<String, Object> old = db.one("SELECT hours FROM leave_records WHERE id = :id AND status = 'NORMAL'",
+                    new MapSqlParameterSource("id", excludeId));
+            if (old != null) usedExclude = Db.num(old, "hours");
+        }
+        double avail = Db.num(this.balance.totals(userId), "balance") + usedExclude;
+        if (hours > avail + 1e-6) {
+            throw new BizException("余额不足：当前可用 " + BalanceService.round(avail)
+                    + " 小时，本次需要 " + BalanceService.round(hours) + " 小时，不允许透支");
+        }
+    }
+
+    /** 导出用：按筛选条件返回全部行（不分页）。 */
+    public List<Map<String, Object>> exportRows(Map<String, Object> f) {
+        Map<String, Object> q = new HashMap<>(f);
+        q.remove("page"); q.remove("size");
+        return query(q, 1, 100000, Ctx.get().isManagerSide() ? null : Ctx.get().id()).rows();
+    }
+
     @Transactional
     public Map<String, Object> create(LvReq r, String source) {
         Map<String, Object> v = prepare(r);
+        checkBalance(r.userId(), ((Number) v.get("hours")).doubleValue(), null);
         String bizNo = nextBizNo((LocalDate) v.get("date"));
         Long id = db.insert("""
-            INSERT INTO leave_records (biz_no, user_id, use_date, start_time, end_time, hours, status, remark, source, appeal_id, created_by)
-            VALUES (:bn, :uid, :d, :st, :en, :h, 'NORMAL', :rm, :src, :apid, :by)
+            INSERT INTO leave_records (biz_no, user_id, use_date, start_time, end_time, hours, raw_hours,
+                                       deducted_hours, calc_mode, status, remark, source, appeal_id, created_by , origin)
+            VALUES (:bn, :uid, :d, :st, :en, :h, :raw, :ded, :cm, 'NORMAL', :rm, :src, :apid, :by , CASE :src WHEN 'APPEAL' THEN 1 WHEN 'IMPORT' THEN 2 ELSE 0 END)
             """, new MapSqlParameterSource("bn", bizNo).addValue("uid", v.get("userId"))
                 .addValue("d", v.get("date")).addValue("st", v.get("start")).addValue("en", v.get("end"))
                 .addValue("h", v.get("hours")).addValue("rm", v.get("remark"))
+                .addValue("raw", v.get("rawHours")).addValue("ded", v.get("deducted"))
+                .addValue("cm", v.get("calcMode"))
                 .addValue("src", source == null ? "ADMIN" : source).addValue("apid", r.appealId())
                 .addValue("by", Ctx.get().id()));
         balance.append((Long) v.get("userId"), "USE", -(Double) v.get("hours"), "LV", bizNo, id, (String) v.get("remark"));
@@ -148,10 +210,13 @@ public class LeaveService {
         Map<String, Object> v = prepare(r);
         db.update("""
             UPDATE leave_records SET user_id = :uid, use_date = :d, start_time = :st, end_time = :en,
-                   hours = :h, remark = :rm WHERE id = :id
+                   hours = :h, raw_hours = :raw, deducted_hours = :ded, calc_mode = :cm, remark = :rm
+            WHERE id = :id
             """, new MapSqlParameterSource("uid", v.get("userId")).addValue("d", v.get("date"))
                 .addValue("st", v.get("start")).addValue("en", v.get("end"))
-                .addValue("h", v.get("hours")).addValue("rm", v.get("remark")).addValue("id", id));
+                .addValue("h", v.get("hours")).addValue("rm", v.get("remark"))
+                .addValue("raw", v.get("rawHours")).addValue("ded", v.get("deducted"))
+                .addValue("cm", v.get("calcMode")).addValue("id", id));
         double delta = BalanceService.round(Db.num(old, "hours") - (Double) v.get("hours"));
         balance.append((Long) v.get("userId"), "ADJUST", delta, "LV", Db.str(old, "bizNo"), id,
                 "修改记录（时长 " + Db.num(old, "hours") + " → " + v.get("hours") + "）");
@@ -186,7 +251,8 @@ public class LeaveService {
 
     private Map<String, Object> rowSnapshot(long id) {
         return db.one("""
-            SELECT user_id, use_date, start_time, end_time, hours, status, remark FROM leave_records WHERE id = :id
+            SELECT user_id, use_date, start_time, end_time, hours, raw_hours, deducted_hours, calc_mode,
+                   status, remark FROM leave_records WHERE id = :id
             """, new MapSqlParameterSource("id", id));
     }
 

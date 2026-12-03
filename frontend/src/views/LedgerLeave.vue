@@ -1,10 +1,13 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
+import TimeField from '../components/TimeField.vue'
+import ImportModal from '../components/ImportModal.vue'
 import Icon from '../components/Icon.vue'
-import { api } from '../api'
+import { api, download } from '../api'
+import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { fmt, toast, state, can } from '../store'
 
 const rows = ref([])
@@ -13,11 +16,40 @@ const page = ref(1)
 const size = ref(20)
 const sum = ref(0)
 const loading = ref(false)
-const f = ref({ keyword: '', dateFrom: '', dateTo: '', dept: '', position: '', status: 'ALL' })
+const showDept = ref(localStorage.getItem('tx4.col.dept') !== '0')
+function toggleDept() {
+  showDept.value = !showDept.value
+  localStorage.setItem('tx4.col.dept', showDept.value ? '1' : '0')
+}
+
+const ORIGIN_LABEL = { '-1': '作废', '0': '正常录入', '1': '补录', '2': '导入' }
+function goSource(r) {
+  if (r.disputeId) { location.hash = '#/approval?disputeId=' + r.disputeId; return }
+  if (r.appealId) { location.hash = '#/approval?appealId=' + r.appealId; return }
+  location.hash = '#/approval?highlight=' + encodeURIComponent(r.bizNo || '')
+}
+
+function originTag(o) {
+  o = String(o)
+  return o === '-1' ? 'tag-neutral' : o === '1' ? 'tag-info' : o === '2' ? 'tag-warn' : 'tag-ok'
+}
+
+const f = ref({ keyword: '', dateFrom: '', dateTo: '', dept: '', position: '', status: 'ALL', sort: 'date', order: 'desc' })
 
 const entryOpen = ref(false)
+const importOpen = ref(false)
 const editId = ref(null)
 const items = ref([])
+
+const DRAFT_KEY = 'tx4.draft.leave'
+function saveDraft() { try { sessionStorage.setItem(DRAFT_KEY, JSON.stringify(items.value)) } catch (e) {} }
+function readDraft() {
+  try {
+    const v = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || 'null')
+    return Array.isArray(v) && v.length ? v : null
+  } catch (e) { return null }
+}
+function clearDraft() { try { sessionStorage.removeItem(DRAFT_KEY) } catch (e) {} }
 const submitting = ref(false)
 const voidTarget = ref(null)
 const voidReason = ref('')
@@ -29,6 +61,64 @@ const staff = computed(() => state.meta.staff || [])
 const depts = computed(() => state.meta.departments || [])
 const positions = computed(() => state.meta.positions || [])
 
+function sortKeys() { return (f.value.sort || '').split(',').filter(Boolean) }
+function sortDirs() { return (f.value.order || '').split(',').filter(Boolean) }
+
+/** 该列是否参与排序：返回 asc / desc / '' */
+function sortDir(field) {
+  const i = sortKeys().indexOf(field)
+  return i < 0 ? '' : (sortDirs()[i] || 'desc')
+}
+function sortIcon(field) {
+  const d = sortDir(field)
+  return d === 'asc' ? '▲' : d === 'desc' ? '▼' : '⇅'
+}
+
+function setSort(field) {
+  // 首次点击设为主排序；点另一列追加为次排序；同一列点击切方向；已有两列时替换次列
+  const keys = sortKeys(), dirs = sortDirs()
+  const i = keys.indexOf(field)
+  if (i >= 0) {
+    dirs[i] = (dirs[i] || 'desc') === 'asc' ? 'desc' : 'asc'
+  } else if (keys.length === 0) {
+    keys.push(field); dirs.push('desc')
+  } else if (keys.length === 1) {
+    keys.push(field); dirs.push('desc')
+  } else {
+    keys[1] = field; dirs[1] = 'desc'
+  }
+  f.value.sort = keys.join(',')
+  f.value.order = dirs.join(',')
+  if (typeof page !== 'undefined' && page.value) page.value = 1
+  if (typeof syncUrl === 'function') syncUrl()
+  load()
+}
+
+function syncUrl() {
+  const q = new URLSearchParams()
+  Object.entries(f.value).forEach(([k, v]) => {
+    if (v !== '' && v !== null && v !== undefined && !(k === 'status' && v === 'ALL')) q.set(k, v)
+  })
+  if (page.value > 1) q.set('page', page.value)
+  // 不用 route.path（这两个页面没有注入 useRoute），直接用当前地址的路径部分
+  const base = (location.hash.split('?')[0] || '#/')
+  const url = base + (q.toString() ? '?' + q.toString() : '')
+  if (location.hash !== url) history.replaceState(null, '', url)
+}
+
+function readUrl() {
+  const q = new URLSearchParams(location.hash.split('?')[1] || '')
+  q.forEach((v, k) => { if (k in f.value) f.value[k] = v })
+  if (q.get('page')) page.value = Number(q.get('page')) || 1
+}
+
+function flashFromUrl() {
+  const aid = hashParam('appealId')
+  if (!aid) return
+  const idx = (rows.value || []).findIndex(r => String(r.appealId) === aid)
+  if (idx >= 0) flashRowAtRetry(idx, 15, aid)
+}
+
 async function load() {
   loading.value = true
   try {
@@ -36,13 +126,27 @@ async function load() {
     if (f.value.status === 'ALL') delete params.status
     const d = await api.get('/leave', params)
     rows.value = d.rows
+    flashFromUrl()
     total.value = d.total
     sum.value = d.rows.reduce((a, r) => a + Number(r.hours || 0), 0)
   } finally {
     loading.value = false
   }
 }
-onMounted(load)
+watch(items, () => { if (entryOpen.value) saveDraft() }, { deep: true })
+
+onMounted(() => { readUrl(); load() })
+
+const exporting = ref(false)
+async function doExport() {
+  exporting.value = true
+  try {
+    const p = new URLSearchParams()
+    Object.entries(f.value).forEach(([k, v]) => { if (v) p.append(k, v) })
+    await download('/leave/export?' + p.toString(), '调休台账-' + new Date().toISOString().slice(0, 10) + '.xlsx')
+    toast('已导出当前筛选结果')
+  } catch (e) { toast(e.message, 'danger') } finally { exporting.value = false }
+}
 
 function reset() {
   f.value = { keyword: '', dateFrom: '', dateTo: '', dept: '', position: '', status: 'ALL' }
@@ -51,16 +155,16 @@ function reset() {
 function changePage(p) { page.value = p; load() }
 function changeSize(s) { size.value = s; page.value = 1; load() }
 
-function blankRow() { return { userId: '', date: '', start: '', end: '', remark: '', err: '', calc: null } }
+function blankRow() { return { userId: '', date: '', start: '', end: '', remark: '', calcMode: 'AUTO', err: '', calc: null } }
 
-function openCreate() { editId.value = null; items.value = [blankRow()]; entryOpen.value = true }
+function openCreate() { editId.value = null; items.value = readDraft() || [blankRow()]; entryOpen.value = true }
 
 function openEdit(r) {
   editId.value = r.id
   items.value = [{
     userId: r.userId, date: r.useDate,
     start: (r.startTime || '').slice(0, 5), end: (r.endTime || '').slice(0, 5),
-    remark: r.remark || '', err: '', calc: null
+    remark: r.remark || '', calcMode: r.calcMode || 'AUTO', err: '', calc: null
   }]
   entryOpen.value = true
 }
@@ -75,21 +179,22 @@ async function recalc(row) {
   row.err = ''; row.calc = null
   if (!row.start || !row.end) return
   try {
-    const r = await api.get('/meta/calc-leave', { start: row.start, end: row.end, date: row.date || '' })
+    const r = await api.get('/meta/calc-leave', { start: row.start, end: row.end, date: row.date || '', mode: row.calcMode })
     row.calc = r
     if (r.error) row.err = r.error
     if (row.date && r.rest) row.err = '调休不能选择节假日或周末（补班日除外）'
   } catch (e) {}
 }
 
-const canSubmit = computed(() => items.value.every(r => r.userId && r.date && r.start && r.end && !r.err))
+const canSubmit = computed(() => items.value.every(r => r.userId && r.date && r.start && r.end && !r.err
+  && (r.calcMode !== 'STANDARD' || String(r.remark || '').trim())))
 
 async function submit() {
   if (!canSubmit.value) { toast('还有未填完或校验未通过的记录', 'warn'); return }
   submitting.value = true
   try {
     const payload = items.value.map(r => ({
-      userId: r.userId, date: r.date, start: r.start, end: r.end, remark: r.remark
+      userId: r.userId, date: r.date, start: r.start, end: r.end, remark: r.remark, calcMode: r.calcMode
     }))
     if (editId.value) {
       await api.put('/leave/' + editId.value, payload[0]); toast('记录已更新')
@@ -98,6 +203,7 @@ async function submit() {
     } else {
       await api.post('/leave/batch', { items: payload }); toast(`已录入 ${payload.length} 条调休`)
     }
+    clearDraft()
     entryOpen.value = false
     load()
   } catch (e) {
@@ -126,8 +232,14 @@ async function doRestore() {
 
 <template>
   <div>
-    <PageHead title="调休台账" desc="调休不可选节假日与周末（补班日除外）；0:00-9:00、12:30-14:00、18:00-24:00 不可申请；时长 30 分钟一跳。">
+    <PageHead title="调休台账" desc="自动模式扣除午休 12:30-14:00（9:00-18:00 记 7.5 小时）；标准模式按区间总时长且备注必填。节假日与周末不可申请（补班日除外），0:00-9:00、18:00-24:00 不可申请，时长 30 分钟一跳。">
       <template #actions>
+        <button class="btn" :disabled="exporting" @click="doExport">
+          <Icon name="download" :size="16" />{{ exporting ? '导出中…' : '导出' }}
+        </button>
+        <button v-if="can('ledger-leave', 'create')" class="btn" @click="importOpen = true">
+          <Icon name="upload" :size="16" />批量导入
+        </button>
         <button v-if="can('ledger-leave', 'create')" class="btn btn-primary" @click="openCreate">
           <Icon name="plus" :size="16" />录入调休
         </button>
@@ -165,20 +277,41 @@ async function doRestore() {
         </div>
       </div>
 
+      <div class="flex" style="justify-content:flex-end;padding:0 2px 6px">
+        <label class="col-toggle">
+          <input type="checkbox" :checked="showDept" @change="toggleDept" />
+          显示部门列
+        </label>
+      </div>
       <div class="table-wrap" style="border:none;border-radius:0">
-        <table class="table table-center">
+        <table class="table table-center keep-cols" :class="{ 'hide-dept': !showDept }">
           <thead>
-            <tr><th>员工</th><th>部门</th><th>调休日期</th><th>开始</th><th>结束</th><th>使用时长</th><th>备注</th><th>操作</th></tr>
+            <tr>
+              <th class="sortable" @click="setSort('name')">员工<i class="sort-ind" :class="{ on: sortDir('name') }">{{ sortIcon('name') }}</i></th>
+              <th>部门</th>
+              <th class="sortable" @click="setSort('date')">日期<i class="sort-ind" :class="{ on: sortDir('date') }">{{ sortIcon('date') }}</i></th>
+              <th>开始</th><th>结束</th>
+              <th class="sortable" @click="setSort('hours')">使用时长<i class="sort-ind" :class="{ on: sortDir('hours') }">{{ sortIcon('hours') }}</i></th>
+              <th>来源</th><th>备注</th><th>操作</th>
+            </tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.id" :class="{ 'row-void': r.status === 'VOID' }">
+            <tr v-for="r in rows" :key="r.id" :class="{ 'row-void': r.status === 'VOID' }" :data-appeal="r.appealId" :data-rowid="r.id">
               <td><b>{{ r.name }}</b><div class="cell-sub">{{ r.position }}</div></td>
               <td class="sm muted">{{ r.department }}</td>
               <td class="sm">{{ r.useDate }}</td>
               <td class="sm">{{ (r.startTime || '').slice(0, 5) }}</td>
               <td class="sm">{{ (r.endTime || '').slice(0, 5) }}</td>
               <td class="num"><b class="num-neg">{{ fmt(r.hours) }}</b></td>
-              <td class="sm muted" style="max-width:220px">{{ r.remark || '—' }}</td>
+              <td>
+                <span class="tag" :class="originTag(r.origin)"
+                      :style="{ cursor: (r.appealId || r.disputeId) ? 'pointer' : 'default' }"
+                      :title="(r.appealId || r.disputeId) ? '点击查看对应审批单' : ''"
+                      @click="(r.appealId || r.disputeId) && goSource(r)">{{ ORIGIN_LABEL[String(r.origin)] || '正常录入' }}</span>
+              </td>
+              <td class="sm muted" style="max-width:220px">
+                {{ r.remark || '—' }}
+              </td>
               <td>
                 <div class="row-actions">
                   <template v-if="r.status === 'NORMAL'">
@@ -221,28 +354,44 @@ async function doRestore() {
           </div>
           <div class="form-item">
             <label class="form-label"><span class="req">*</span>开始时间</label>
-            <input v-model="row.start" class="input" type="time" step="1800" @change="recalc(row)" />
+            <TimeField v-model="row.start" @change="recalc(row)" />
           </div>
           <div class="form-item">
             <label class="form-label"><span class="req">*</span>结束时间</label>
-            <input v-model="row.end" class="input" type="time" step="1800" @change="recalc(row)" />
+            <TimeField v-model="row.end" @change="recalc(row)" />
+          </div>
+          <div class="form-item">
+            <label class="form-label">计算模式</label>
+            <select v-model="row.calcMode" class="select" @change="recalc(row)">
+              <option value="AUTO">自动（扣除午休）</option>
+              <option value="STANDARD">标准（不扣除，备注必填）</option>
+            </select>
           </div>
           <div class="form-item">
             <label class="form-label">使用时长</label>
             <input class="input" :value="row.calc ? fmt(row.calc.hours) + ' h' : '—'" disabled />
           </div>
           <div class="form-item" style="grid-column:span 2">
-            <label class="form-label">备注</label>
-            <input v-model="row.remark" class="input" placeholder="事由" maxlength="200" />
+            <label class="form-label">
+              <span v-if="row.calcMode === 'STANDARD'" class="req">*</span>备注
+            </label>
+            <input v-model="row.remark" class="input" maxlength="200"
+                   :placeholder="row.calcMode === 'STANDARD' ? '标准模式必填：说明休息时间未休息' : '事由（选填）'" />
           </div>
         </div>
         <div v-if="row.err" class="form-error show">{{ row.err }}</div>
-        <div v-else-if="row.calc" class="form-tip">本段 {{ fmt(row.calc.hours) }} h，将从余额中扣减</div>
+        <div v-else-if="row.calc" class="form-tip">
+          区间 {{ fmt(row.calc.rawHours) }} h<span v-if="row.calc.deducted > 0">，扣除午休 {{ fmt(row.calc.deducted) }} h</span>
+          ，实际使用 <b>{{ fmt(row.calc.hours) }} h</b>，将从余额中扣减
+        </div>
       </div>
       <button v-if="!editId && items.length < MAX" class="btn" style="margin-top:10px" @click="addRow">
         <Icon name="plus" :size="16" />再加一条（{{ items.length }}/{{ MAX }}）
       </button>
     </Modal>
+
+    <ImportModal v-if="importOpen" kind="leave" title="批量导入调休台账"
+                 @close="importOpen = false" @done="load" />
 
     <Modal v-if="voidTarget" title="作废调休记录" width="wide" @close="voidTarget = null" @ok="doVoid" ok-text="确认作废">
       <div class="alert" style="margin-bottom:12px"><span class="icon">!</span>
@@ -262,3 +411,10 @@ async function doRestore() {
     </Modal>
   </div>
 </template>
+
+<style>
+.sortable { cursor: pointer; user-select: none; white-space: nowrap; }
+.sortable:hover { color: var(--accent-text); }
+.sort-ind { font-style: normal; font-size: 10px; margin-left: 3px; color: var(--text-3); opacity: .55; }
+.sort-ind.on { color: var(--accent); opacity: 1; }
+</style>

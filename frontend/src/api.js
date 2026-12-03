@@ -30,10 +30,21 @@ export async function request(path, { method = 'GET', body, params, raw } = {}) 
     body: body === undefined ? undefined : JSON.stringify(body)
   })
 
+  // 滑动续期：后端在令牌临近过期时会带回新令牌，这里静默替换
+  const fresh = res.headers.get('X-Refresh-Token')
+  if (fresh) setToken(fresh)
+
   if (res.status === 401) {
+    // 后端会区分：登录已过期 / 账号被禁用 / 密码已变更，这里把原因带到登录页
+    let msg = '登录状态已失效，请重新登录'
+    try {
+      const j = await res.json()
+      if (j && j.msg) msg = j.msg
+    } catch (e) { /* 忽略解析失败 */ }
     setToken('')
+    try { sessionStorage.setItem('tx4.authMsg', msg) } catch (e) {}
     if (!location.hash.includes('/login')) location.hash = '#/login'
-    throw new Error('登录状态已失效，请重新登录')
+    throw new Error(msg)
   }
   if (raw) return res
 
@@ -65,6 +76,24 @@ export const api = {
     if (json.code !== 0) throw new Error(json.msg || '上传失败')
     return json.data
   }
+}
+
+export async function download(path, filename) {
+  const res = await fetch(BASE + path, { headers: { Authorization: 'Bearer ' + getToken() } })
+  if (!res.ok) {
+    let msg = '下载失败'
+    try { msg = (await res.json()).msg || msg } catch (e) {}
+    throw new Error(msg)
+  }
+  const blob = await res.blob()
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  a.remove()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function fileUrl(id, download) {

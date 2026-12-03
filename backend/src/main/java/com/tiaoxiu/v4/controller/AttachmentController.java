@@ -26,10 +26,22 @@ public class AttachmentController {
         return R.ok(service.upload(file, bizType));
     }
 
-    /** 预览/下载：每次请求都回源，禁缓存，关闭后即失效（防泄密）。 */
+    /** 生成短时票据：前端拿 url 预览，不再把 JWT 拼进地址栏。 */
+    @GetMapping("/{id}/ticket")
+    public R ticket(@PathVariable long id) {
+        service.assertVisible(id, com.tiaoxiu.v4.common.Ctx.get());
+        return R.ok(java.util.Map.of("ticket", service.ticket(id),
+                "url", "/api/attachments/" + id + "?ticket=" + service.ticket(id),
+                "expiresIn", 120));
+    }
+
     @GetMapping("/{id}")
     public ResponseEntity<FileSystemResource> download(@PathVariable long id,
-                                                       @RequestParam(defaultValue = "0") int download) {
+                                                       @RequestParam(defaultValue = "0") int download,
+                                                       jakarta.servlet.http.HttpServletRequest request) {
+        String ticket = request.getParameter("ticket");
+        if (ticket != null && !ticket.isBlank()) service.checkTicket(id, ticket);
+        else service.assertVisible(id, com.tiaoxiu.v4.common.Ctx.get());
         var meta = service.meta(id);
         Path p = service.pathOf(id);
         String name = String.valueOf(meta.get("fileName"));
