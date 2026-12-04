@@ -1,0 +1,111 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-and-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: tiaoxiu_v4
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: temurin
+          cache: maven
+
+      - name: Set up Node 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build backend
+        working-directory: backend
+        run: mvn -B -q -DskipTests package
+
+      - name: Build frontend
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Init database
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq mysql-client
+          for f in sql/01_schema.sql sql/03_seed.sql sql/04_v1.01_calc_mode.sql sql/05_perms_repair.sql sql/06_fix_leave_raw_hours.sql sql/07_v1.02_foreign_keys.sql; do
+            echo "== applying $f"
+            mysql -h 127.0.0.1 -uroot -proot --default-character-set=utf8mb4 < "$f"
+          done
+          mysql -h 127.0.0.1 -uroot -proot --default-character-set=utf8mb4 tiaoxiu_v4 <<'SQL'
+          INSERT INTO users (username, password, name, status, builtin, token_version)
+          VALUES ('admin', '$2a$10$OJg4CoovU.sDwh5SZde3oOrpmTibpqyYGVtJHIlSpo/Ahi.7.9nsy', '系统管理员', 'ACTIVE', 1, 1)
+          ON DUPLICATE KEY UPDATE password = VALUES(password);
+          INSERT INTO user_roles (user_id, role_id)
+          SELECT u.id, r.id FROM users u JOIN roles r ON r.code = 'ADMIN'
+          WHERE u.username = 'admin'
+          ON DUPLICATE KEY UPDATE user_id = user_id;
+          SQL
+
+      - name: Start backend
+        working-directory: backend
+        env:
+          DB_NAME: tiaoxiu_v4
+          DB_USERNAME: root
+          DB_PASSWORD: root
+        run: |
+          mkdir -p /tmp/attachments
+          nohup java -jar target/tiaoxiu-v4-backend.jar --server.port=8620 > /tmp/backend.log 2>&1 &
+          for i in $(seq 1 60); do
+            if curl -s -o /dev/null http://localhost:8620/api/meta; then echo "backend up"; exit 0; fi
+            sleep 2
+          done
+          echo "backend failed to start"; tail -50 /tmp/backend.log; exit 1
+
+      - name: Smoke test
+        run: |
+          python3 - <<'PY'
+          import json, sys, urllib.request
+          B = "http://localhost:8620"
+          def call(m, p, t=None, b=None):
+              h = {"Content-Type": "application/json"}
+              if t: h["Authorization"] = "Bearer " + t
+              r = urllib.request.Request(B + p, data=json.dumps(b).encode() if b else None, headers=h, method=m)
+              with urllib.request.urlopen(r, timeout=20) as x:
+                  return json.loads(x.read().decode())
+          tok = call("POST", "/api/auth/login", b={"username": "admin", "password": "Abc_123456"})["data"]["token"]
+          checks = [("/api/meta", True), ("/api/roles", True), ("/api/configs", True),
+                    ("/api/overtime?page=1&size=5", True), ("/api/leave?page=1&size=5", True)]
+          for path, _ in checks:
+              d = call("GET", path, tok)
+              assert d.get("code") == 0, path
+              print("ok", path)
+          print("smoke passed")
+          PY
+
+      - name: Dump backend log on failure
+        if: failure()
+        run: tail -80 /tmp/backend.log || true
