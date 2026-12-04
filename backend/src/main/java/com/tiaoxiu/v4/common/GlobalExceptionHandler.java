@@ -13,6 +13,14 @@ import org.springframework.web.multipart.MaxUploadSizeExceededException;
 public class GlobalExceptionHandler {
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
+    /** 未知接口：返回 404，不要伪装成 200/500 */
+    @ExceptionHandler({org.springframework.web.servlet.resource.NoResourceFoundException.class,
+            org.springframework.web.servlet.NoHandlerFoundException.class})
+    public ResponseEntity<R> notFound(Exception e) {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND)
+                .body(R.fail(404, "接口不存在：" + e.getMessage()));
+    }
+
     @ExceptionHandler(BizException.class)
     public ResponseEntity<R> biz(BizException e) {
         // 业务码映射为语义一致的 HTTP 状态，避免"失败仍返回 200"
@@ -40,8 +48,8 @@ public class GlobalExceptionHandler {
     }
 
     @ExceptionHandler(Exception.class)
-    public R other(Exception e) {
+    public ResponseEntity<R> other(Exception e) {
         log.error("未处理异常", e);
-        return R.fail(500, "服务异常：" + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " - " + e.getMessage()));
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(R.fail(500, "服务异常：" + e.getClass().getSimpleName() + (e.getMessage() == null ? "" : " - " + e.getMessage())));
     }
 }

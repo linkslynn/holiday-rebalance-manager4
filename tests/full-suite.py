@@ -62,9 +62,13 @@ def main():
 
     today = date.today()
     def pick_workday(start, back_max=120):
+        """按系统日历判定 WORKDAY（排除法定休息日/节假日/补班日）"""
         for i in range(back_max):
             d = start - timedelta(days=i)
-            if d.weekday() < 5:
+            if d.weekday() >= 5:
+                continue
+            st, dd = call("GET", "/api/meta/day-type?date=" + d.isoformat(), admin)
+            if st == 200 and (dd.get("data") or {}).get("dayType") == "WORKDAY":
                 return d
         return start
     # 用运行时间做偏移，避免重复跑时撞上同一天同一时段
@@ -81,7 +85,7 @@ def main():
     print("\n[1] 权限矩阵（越权应 403）")
     cases = [
         ("员工读全员统计", "GET", "/api/stats/overview?range=month", emp, 403),
-        ("员工读全员余额", "GET", "/api/balance/all", emp, (200, 403)),
+        ("员工读全员余额", "GET", "/api/balance/staff", emp, 403),
         ("员工读用户列表", "GET", "/api/users", emp, 403),
         ("员工改配置", "PUT", "/api/configs/system.name", emp, 403),
         ("员工看审批中心", "GET", "/api/appeals?page=1&size=5", emp, 200),
@@ -97,7 +101,17 @@ def main():
     print("\n[2] 加班台账 CRUD")
     payload = {"userId": emp_id, "date": d1, "mode": "OVERTIME", "calcMode": "AUTO",
                "start": "18:30", "end": "21:00", "clock": "18:25", "remark": "全量测试-%d" % run_tag}
+    # 若该日期已有记录，向前顺延一个工作日重试，保证脚本可重复执行
     s, d = call("POST", "/api/overtime", admin, payload)
+    for _ in range(8):
+        if s == 200 and d.get("code") == 0:
+            break
+        if "重复" not in str(d.get("msg")):
+            break
+        cur = date.fromisoformat(payload["date"]) - timedelta(days=1)
+        payload["date"] = pick_workday(cur).isoformat()
+        d1 = payload["date"]
+        s, d = call("POST", "/api/overtime", admin, payload)
     ok = s == 200 and d.get("code") == 0
     check("新增加班记录", ok, d.get("msg"))
     ot_id = (d.get("data") or {}).get("id")

@@ -7,6 +7,7 @@ import com.tiaoxiu.v4.service.ConfigService;
 import com.tiaoxiu.v4.service.LogService;
 import com.tiaoxiu.v4.service.PermissionService;
 import com.tiaoxiu.v4.service.RoleAdminService;
+import com.tiaoxiu.v4.service.BackupService;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.web.bind.annotation.*;
 
@@ -23,13 +24,15 @@ public class SystemController {
     private final PermissionService perms;
     private final LogService logs;
     private final RoleAdminService roleAdmin;
+    private final BackupService backup;
 
-    public SystemController(Db db, ConfigService cfg, PermissionService perms, LogService logs, RoleAdminService roleAdmin) {
+    public SystemController(Db db, ConfigService cfg, PermissionService perms, LogService logs, RoleAdminService roleAdmin, BackupService backup) {
         this.db = db;
         this.cfg = cfg;
         this.perms = perms;
         this.logs = logs;
         this.roleAdmin = roleAdmin;
+        this.backup = backup;
     }
 
     // ---------- 配置 ----------
@@ -124,6 +127,22 @@ public class SystemController {
     }
 
     private static String str(Object o) { return o == null ? null : String.valueOf(o); }
+
+    // ---------- 备份 ----------
+
+    @GetMapping("/admin/backup/info")
+    public R backupInfo() {
+        Ctx.requireAdmin();
+        return R.ok(Map.of("info", backup.info()));
+    }
+
+    @PostMapping("/admin/backup/run")
+    public R backupNow() throws Exception {
+        Ctx.requireAdmin();
+        var f = backup.runOnce();
+        logs.audit("系统备份", "CREATE", f.getName(), null, Map.of("size", f.length()));
+        return R.ok(Map.of("file", f.getName(), "size", f.length()));
+    }
 
     // ---------- 日志 ----------
     @GetMapping("/logs/audit")

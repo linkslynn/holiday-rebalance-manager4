@@ -26,6 +26,11 @@ app:
   jwt:
     secret: ${JWT_SECRET:tiaoxiu4-local-dev-secret-please-change-in-production-0a1b2c3d}
     expire-hours: 12
+  backup:
+    dir: ${BACKUP_DIR:D:/Users/33284/Downloads/TXGJ-Backup}
+    mysqldump: ${MYSQLDUMP:D:/tools/mysql/bin/mysqldump.exe}
+    keep-days: 30
+    cron: "0 0 13 * * ?"
   storage:
     attachments: ${ATTACH_DIR:D:/holiday-rebalance-manager4.0/backend/data/attachments}
   cors:
