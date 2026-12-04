@@ -1,0 +1,201 @@
+{
+  "total": 39,
+  "failed": [],
+  "all": [
+    {
+      "name": "管理员登录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "录入员登录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "员工登录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "员工读全员统计",
+      "ok": true,
+      "detail": "got 403"
+    },
+    {
+      "name": "员工读全员余额",
+      "ok": true,
+      "detail": "got 200"
+    },
+    {
+      "name": "员工读用户列表",
+      "ok": true,
+      "detail": "got 403"
+    },
+    {
+      "name": "员工改配置",
+      "ok": true,
+      "detail": "got 403"
+    },
+    {
+      "name": "员工看审批中心",
+      "ok": true,
+      "detail": "got 200"
+    },
+    {
+      "name": "录入员读用户列表",
+      "ok": true,
+      "detail": "got 403"
+    },
+    {
+      "name": "录入员看审批中心",
+      "ok": true,
+      "detail": "got 200"
+    },
+    {
+      "name": "未登录访问",
+      "ok": true,
+      "detail": "got 401"
+    },
+    {
+      "name": "新增加班记录",
+      "ok": true,
+      "detail": "ok"
+    },
+    {
+      "name": "查询单条",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "编辑记录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "作废记录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "还原记录",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "工作日白天加班 被拒",
+      "ok": true,
+      "detail": "got 400 当天是工作日，09:00-18:00 为正常上班时段不计入加班；加班请从 18:30 之后开始（跨天可延至次日）"
+    },
+    {
+      "name": "缺模式 被拒",
+      "ok": true,
+      "detail": "got 400 请选择模式（加班转休 / 其他转休）"
+    },
+    {
+      "name": "缺计算模式 被拒",
+      "ok": true,
+      "detail": "got 400 请选择计算模式（自动扣除休息 / 标准不扣除）"
+    },
+    {
+      "name": "缺打卡时间 被拒",
+      "ok": true,
+      "detail": "got 400 请填写打卡时间"
+    },
+    {
+      "name": "非半点时间 被拒",
+      "ok": true,
+      "detail": "got 400 开始/结束时间以 30 分钟为一跳（如 18:30、21:00），请调整"
+    },
+    {
+      "name": "余额充足时可正常申请（余额 23.50h）",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "补录缺凭证被拒",
+      "ok": true,
+      "detail": "补录必须上传打卡证明或领导批准的聊天截图"
+    },
+    {
+      "name": "发布公告",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "脚本被过滤",
+      "ok": true,
+      "detail": "<p>正常</p><img src=x>"
+    },
+    {
+      "name": "员工可读公告",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "新增角色",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "改名",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "分配用户",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "移出用户",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "删除角色",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "重复账号被拒",
+      "ok": true,
+      "detail": "账号已存在"
+    },
+    {
+      "name": "配置读取",
+      "ok": true,
+      "detail": "10"
+    },
+    {
+      "name": "加班导出 xlsx",
+      "ok": true,
+      "detail": "b'PK\\x03\\x04'"
+    },
+    {
+      "name": "消息搜索",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "待审聚合",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "排序注入被白名单挡住",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "附件未授权访问被拒",
+      "ok": true,
+      "detail": ""
+    },
+    {
+      "name": "错误密码被拒",
+      "ok": true,
+      "detail": ""
+    }
+  ]
+}

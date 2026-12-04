@@ -1,118 +1,118 @@
 [
   {
     "route": "#/dashboard",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
-      "rows": 0,
+      "title": "上午好，系统管理员",
+      "cards": 7,
+      "rows": 5,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/dashboard"
     },
     "errors": []
   },
   {
     "route": "#/my-balance",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "无访问权限",
+      "cards": 1,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/forbidden"
     },
     "errors": []
   },
   {
     "route": "#/my-overtime",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "无访问权限",
+      "cards": 1,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/forbidden"
     },
     "errors": []
   },
   {
     "route": "#/my-leave",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "无访问权限",
+      "cards": 1,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/forbidden"
     },
     "errors": []
   },
   {
     "route": "#/appeal-overtime",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "无访问权限",
+      "cards": 1,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/forbidden"
     },
     "errors": []
   },
   {
     "route": "#/appeal-leave",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "无访问权限",
+      "cards": 1,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/forbidden"
     },
     "errors": []
   },
   {
     "route": "#/my-applications",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "无访问权限",
+      "cards": 1,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/forbidden"
     },
     "errors": []
   },
   {
     "route": "#/messages",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "消息",
+      "cards": 1,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/messages"
     },
     "errors": []
   },
   {
     "route": "#/profile",
-    "ok": false,
+    "ok": true,
     "info": {
-      "title": "",
-      "cards": 0,
+      "title": "个人中心",
+      "cards": 3,
       "rows": 0,
       "empty": "",
       "loading": false,
-      "hash": ""
+      "hash": "#/profile"
     },
     "errors": []
   }

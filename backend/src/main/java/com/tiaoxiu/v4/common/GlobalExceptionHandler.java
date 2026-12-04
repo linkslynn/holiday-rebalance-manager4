@@ -15,8 +15,15 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(BizException.class)
     public ResponseEntity<R> biz(BizException e) {
-        HttpStatus st = e.getCode() == 401 ? HttpStatus.UNAUTHORIZED
-                : e.getCode() == 403 ? HttpStatus.FORBIDDEN : HttpStatus.OK;
+        // 业务码映射为语义一致的 HTTP 状态，避免"失败仍返回 200"
+        HttpStatus st = switch (e.getCode()) {
+            case 401 -> HttpStatus.UNAUTHORIZED;
+            case 403 -> HttpStatus.FORBIDDEN;
+            case 404 -> HttpStatus.NOT_FOUND;
+            case 409 -> HttpStatus.CONFLICT;
+            case 429 -> HttpStatus.TOO_MANY_REQUESTS;
+            default -> HttpStatus.BAD_REQUEST;
+        };
         return ResponseEntity.status(st).body(R.fail(e.getCode(), e.getMessage()));
     }
 

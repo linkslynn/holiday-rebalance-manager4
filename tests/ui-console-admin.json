@@ -3,7 +3,7 @@
     "route": "#/dashboard",
     "ok": true,
     "info": {
-      "title": "晚上好，系统管理员",
+      "title": "上午好，系统管理员",
       "cards": 7,
       "rows": 5,
       "empty": "",
@@ -57,7 +57,7 @@
     "info": {
       "title": "调休总览",
       "cards": 4,
-      "rows": 19,
+      "rows": 22,
       "empty": "",
       "loading": false,
       "hash": "#/all-staff"
