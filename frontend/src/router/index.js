@@ -4,7 +4,7 @@ import MainLayout from '../layouts/MainLayout.vue'
 
 const pages = [
   { path: 'dashboard', component: () => import('../views/Dashboard.vue'), meta: { title: '首页', group: '概览' } },
-  { path: 'my-balance', component: () => import('../views/MyBalance.vue'), meta: { title: '我的余额', group: '我的', roles: ['EMPLOYEE'] } },
+  { path: 'my-balance', component: () => import('../views/MyBalance.vue'), meta: { title: '台账记录', group: '我的', roles: ['EMPLOYEE'] } },
   { path: 'my-overtime', component: () => import('../views/MyOvertime.vue'), meta: { title: '我的加班', group: '我的', roles: ['EMPLOYEE'] } },
   { path: 'my-leave', component: () => import('../views/MyLeave.vue'), meta: { title: '我的调休', group: '我的', roles: ['EMPLOYEE'] } },
   { path: 'appeal-overtime', component: () => import('../views/AppealOvertime.vue'), meta: { title: '申请补录 · 加班', group: '我的', roles: ['EMPLOYEE'] } },

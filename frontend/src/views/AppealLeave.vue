@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import AttachBox from '../components/AttachBox.vue'
 import TimeField from '../components/TimeField.vue'
 import Icon from '../components/Icon.vue'
@@ -73,7 +74,8 @@ async function submit() {
 
 <template>
   <div>
-    <PageHead title="申请补录 · 调休" desc="漏记的调休使用可以在这里提交。调休时段 0:00-9:00、12:30-14:00、18:00-24:00 不可申请，时长 30 分钟一跳。">
+    <PageHead title="申请补录 · 调休">
+      <template #title-extra><InfoTooltip content="漏记的调休使用可以在这里提交。调休时段 0:00-9:00、12:30-14:00、18:00-24:00 不可申请，时长 30 分钟一跳。" :max-width="320" /></template>
       <template #actions><button class="btn" @click="$router.push('/my-applications')">查看我的申请</button></template>
     </PageHead>
 

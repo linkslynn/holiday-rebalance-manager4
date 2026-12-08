@@ -2,6 +2,7 @@ package com.tiaoxiu.v4.service;
 
 import org.springframework.stereotype.Service;
 
+import java.util.ArrayList;
 import java.util.List;
 
 /**
@@ -36,14 +37,47 @@ public class RuleService {
     public static final String AUTO = "AUTO";
     public static final String STANDARD = "STANDARD";
 
-    /** 加班可扣除的休息时段（分钟）：12:30-14:00、18:00-18:30。 */
-    private static final int[][] OT_REST = {{750, 840}, {1080, 1110}};
-    /** 调休可扣除的休息时段：仅午休 12:30-14:00（18:00 之后本就不允许申请）。 */
-    private static final int[][] LV_REST = {{750, 840}};
-    /** 加班不可申请时段：02:00-08:00。 */
-    private static final int[] OT_BLOCK = {120, 480};
-    /** 调休不可申请时段：0:00-9:00、18:00-24:00。 */
-    private static final int[][] LV_BLOCK = {{0, 540}, {1080, 1440}};
+    /** 默认值（配置缺失时兜底）：加班可扣除休息时段。 */
+    private static final int[][] OT_REST_DEF = {{750, 840}, {1080, 1110}};
+    /** 默认值：调休可扣除休息时段。 */
+    private static final int[][] LV_REST_DEF = {{750, 840}};
+    /** 默认值：加班不可申请时段 02:00-08:00。 */
+    private static final int[][] OT_BLOCK_DEF = {{120, 480}};
+    /** 默认值：调休不可申请时段 0:00-9:00、18:00-24:00。 */
+    private static final int[][] LV_BLOCK_DEF = {{0, 540}, {1080, 1440}};
+
+    /** 加班禁用时段：优先读 system_config.overtime.ban.json，改动即时生效。 */
+    private int[][] otBlock() {
+        List<int[]> all = cfg.ranges("overtime.ban.json");
+        if (all.isEmpty()) return OT_BLOCK_DEF;
+        List<int[]> out = new ArrayList<>();
+        for (int[] r : all) if (r[1] <= 540) out.add(r);      // 仅凌晨段（09:00 前）视为不可申请
+        return out.isEmpty() ? OT_BLOCK_DEF : out.toArray(new int[0][]);
+    }
+    /** 加班可扣除休息时段：取禁用时段中落在 09:00-23:00 且非凌晨的部分。 */
+    private int[][] otRest() {
+        List<int[]> all = cfg.ranges("overtime.ban.json");
+        if (all.isEmpty()) return OT_REST_DEF;
+        List<int[]> out = new ArrayList<>();
+        for (int[] r : all) if (r[0] >= 540 && r[1] <= 1440) out.add(r);   // 09:00 之后、当日之内
+        return out.isEmpty() ? OT_REST_DEF : out.toArray(new int[0][]);
+    }
+    /** 调休禁用时段。 */
+    private int[][] lvBlock() {
+        List<int[]> all = cfg.ranges("leave.ban.json");
+        if (all.isEmpty()) return LV_BLOCK_DEF;
+        List<int[]> out = new ArrayList<>();
+        for (int[] r : all) if (!(r[0] >= 720 && r[1] <= 900)) out.add(r);   // 午休段用于扣除，不作禁止
+        return out.isEmpty() ? LV_BLOCK_DEF : out.toArray(new int[0][]);
+    }
+    /** 调休可扣除休息时段：禁用时段中位于 12:00-14:00 的部分（默认午休）。 */
+    private int[][] lvRest() {
+        List<int[]> all = cfg.ranges("leave.ban.json");
+        if (all.isEmpty()) return LV_REST_DEF;
+        List<int[]> out = new ArrayList<>();
+        for (int[] r : all) if (r[0] >= 720 && r[1] <= 900) out.add(r);
+        return out.isEmpty() ? LV_REST_DEF : out.toArray(new int[0][]);
+    }
 
     public static int tmin(String v) {
         if (v == null) return Integer.MIN_VALUE;
@@ -102,8 +136,9 @@ public class RuleService {
         if (s == e) return Span.error("开始时间不能与结束时间相同");
 
         for (int off = 0; off <= 1440; off += 1440) {
-            if (overlaps(s, e, OT_BLOCK[0] + off, OT_BLOCK[1] + off))
-                return Span.error("该时段与 " + label(OT_BLOCK[0], OT_BLOCK[1]) + " 重叠，该时段不可申请加班");
+            for (int[] blk : otBlock())
+                if (overlaps(s, e, blk[0] + off, blk[1] + off))
+                    return Span.error("该时段与 " + label(blk[0], blk[1]) + " 重叠，该时段不可申请加班");
         }
 
         // 工作日 / 补班日（折算系数 0.5）：09:00-18:00 是正常上班时段，不算加班
@@ -116,7 +151,7 @@ public class RuleService {
 
         boolean standard = STANDARD.equalsIgnoreCase(mode);
         int rawMin = e - s;
-        int deducted = standard ? 0 : overlapMinutes(s, e, OT_REST);
+        int deducted = standard ? 0 : overlapMinutes(s, e, otRest());
         int effMin = rawMin - deducted;
         if (effMin <= 0) return Span.error("扣除休息时段后无可计入时长，请调整时段或改用标准模式");
 
@@ -157,14 +192,14 @@ public class RuleService {
         if (se == null) return "请填写完整的调休时段";
         int s = se[0], e = se[1];
         if (s >= e) return "开始时间不能大于或等于结束时间";
-        for (int[] b : LV_BLOCK) {
+        for (int[] b : lvBlock()) {
             for (int off = 0; off <= 1440; off += 1440) {
                 if (overlaps(s, e, b[0] + off, b[1] + off))
                     return "调休时段不能落在 " + label(b[0], b[1]) + " 区间（该时段不可申请调休）";
             }
         }
         boolean standard = STANDARD.equalsIgnoreCase(mode);
-        int deducted = standard ? 0 : overlapMinutes(s, e, LV_REST);
+        int deducted = standard ? 0 : overlapMinutes(s, e, lvRest());
         if ((e - s) - deducted <= 0) return "扣除午休后无可使用时长，请调整时段";
         return "";
     }
@@ -176,7 +211,7 @@ public class RuleService {
         if (!err.isEmpty() || se == null) return new Span(err.isEmpty() ? "时段不合法" : err, 0, 0, 0, false);
         int s = se[0], e = se[1];
         boolean standard = STANDARD.equalsIgnoreCase(mode);
-        int deducted = standard ? 0 : overlapMinutes(s, e, LV_REST);
+        int deducted = standard ? 0 : overlapMinutes(s, e, lvRest());
         return new Span("", round((e - s - deducted) / 60.0), round((e - s) / 60.0), round(deducted / 60.0), e > 1440);
     }
 

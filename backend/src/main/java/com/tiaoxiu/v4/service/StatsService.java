@@ -25,10 +25,15 @@ public class StatsService {
             FROM users u
             JOIN user_roles ur ON ur.user_id = u.id
             JOIN roles r ON r.id = ur.role_id AND r.code = 'EMPLOYEE'
-            WHERE u.status <> 'RESIGNED'
+            WHERE u.status = 'ACTIVE'
             """;
 
     public Map<String, Object> overview(Integer year, String range) {
+        return overview(year, range, null, null);
+    }
+
+    /** posRange / trendRange 为空时沿用 range，实现两张图各自独立切换。 */
+    public Map<String, Object> overview(Integer year, String range, String posRange, String trendRange) {
         int y = year == null ? LocalDate.now().getYear() : year;
         LocalDate from, to;
         if ("3m".equals(range)) { to = LocalDate.now(); from = to.minusMonths(3); }
@@ -39,10 +44,10 @@ public class StatsService {
             SELECT
               (SELECT IFNULL(SUM(o.converted_hours), 0) FROM overtime_records o
                  JOIN users u ON u.id = o.user_id
-                WHERE o.status = 'NORMAL' AND u.status <> 'RESIGNED') AS earned,
+                WHERE o.status = 'NORMAL' AND u.status = 'ACTIVE') AS earned,
               (SELECT IFNULL(SUM(l.hours), 0) FROM leave_records l
                  JOIN users u ON u.id = l.user_id
-                WHERE l.status = 'NORMAL' AND u.status <> 'RESIGNED') AS used,
+                WHERE l.status = 'NORMAL' AND u.status = 'ACTIVE') AS used,
               (SELECT COUNT(DISTINCT u.id) """ + SCOPE + """
               ) AS staffCount
             """, null);
@@ -60,9 +65,13 @@ public class StatsService {
         m.put("usedPct", earned <= 0 ? 0 : Math.round(used / earned * 1000) / 10.0);
         m.put("rangeFrom", from.toString());
         m.put("rangeTo", to.toString());
-        m.put("positionDist", positionDist(from, to));
+        String pr = (posRange == null || posRange.isBlank()) ? range : posRange;
+        LocalDate[] prg = rangeOf(pr, y);
+        m.put("positionDist", positionDist(prg[0], prg[1]));
         m.put("topBalance", topBalance(5));
-        m.put("monthly", monthlyTrend(12));
+        String tr = (trendRange == null || trendRange.isBlank()) ? range : trendRange;
+        int trendMonths = "3m".equals(tr) ? 3 : ("6m".equals(tr) ? 6 : 12);
+        m.put("monthly", monthlyTrend(trendMonths));
         m.put("lastMonth", lastMonth());
         m.put("highWater", highWater());
         return m;
@@ -74,7 +83,7 @@ public class StatsService {
             SELECT u.position, SUM(o.converted_hours) AS hours, SUM(o.raw_hours) AS rawHours, COUNT(*) AS cnt
             FROM overtime_records o JOIN users u ON u.id = o.user_id
             WHERE o.status = 'NORMAL' AND o.overtime_date BETWEEN :from AND :to
-              AND u.status <> 'RESIGNED'
+              AND u.status = 'ACTIVE'
             GROUP BY u.position ORDER BY hours DESC
             """, new MapSqlParameterSource("from", from).addValue("to", to));
         for (Map<String, Object> r : rows) {
@@ -82,7 +91,7 @@ public class StatsService {
                 SELECT u.name, SUM(o.converted_hours) AS hours
                 FROM overtime_records o JOIN users u ON u.id = o.user_id
                 WHERE o.status = 'NORMAL' AND o.overtime_date BETWEEN :from AND :to
-                  AND u.status <> 'RESIGNED' AND u.position = :pos
+                  AND u.status = 'ACTIVE' AND u.position = :pos
                 GROUP BY u.id, u.name ORDER BY hours DESC
                 """, new MapSqlParameterSource("from", from).addValue("to", to)
                     .addValue("pos", Db.str(r, "position"))));
@@ -101,7 +110,7 @@ public class StatsService {
                         WHERE status = 'NORMAL' GROUP BY user_id) o ON o.user_id = u.id
             LEFT JOIN (SELECT user_id, SUM(hours) used FROM leave_records
                         WHERE status = 'NORMAL' GROUP BY user_id) l ON l.user_id = u.id
-            WHERE u.status <> 'RESIGNED'
+            WHERE u.status = 'ACTIVE'
             ORDER BY balance DESC LIMIT :n
             """, new MapSqlParameterSource("n", n));
     }
@@ -142,12 +151,12 @@ public class StatsService {
             SELECT IFNULL(SUM(o.converted_hours), 0) AS hours, IFNULL(SUM(o.raw_hours), 0) AS rawHours,
                    COUNT(DISTINCT o.user_id) AS people
             FROM overtime_records o JOIN users u ON u.id = o.user_id
-            WHERE o.status = 'NORMAL' AND o.overtime_date BETWEEN :from AND :to AND u.status <> 'RESIGNED'
+            WHERE o.status = 'NORMAL' AND o.overtime_date BETWEEN :from AND :to AND u.status = 'ACTIVE'
             """, new MapSqlParameterSource("from", from).addValue("to", to));
         Map<String, Object> lv = db.one("""
             SELECT IFNULL(SUM(l.hours), 0) AS hours, COUNT(DISTINCT l.user_id) AS people
             FROM leave_records l JOIN users u ON u.id = l.user_id
-            WHERE l.status = 'NORMAL' AND l.use_date BETWEEN :from AND :to AND u.status <> 'RESIGNED'
+            WHERE l.status = 'NORMAL' AND l.use_date BETWEEN :from AND :to AND u.status = 'ACTIVE'
             """, new MapSqlParameterSource("from", from).addValue("to", to));
 
         List<Map<String, Object>> otList = db.list("""
@@ -188,7 +197,7 @@ public class StatsService {
                         WHERE status = 'NORMAL' GROUP BY user_id) o ON o.user_id = u.id
             LEFT JOIN (SELECT user_id, SUM(hours) used FROM leave_records
                         WHERE status = 'NORMAL' GROUP BY user_id) l ON l.user_id = u.id
-            WHERE u.status <> 'RESIGNED' AND IFNULL(o.earned,0) - IFNULL(l.used,0) > 40
+            WHERE u.status = 'ACTIVE' AND IFNULL(o.earned,0) - IFNULL(l.used,0) > 40
             ORDER BY balance DESC
             """, null);
     }
@@ -261,5 +270,13 @@ public class StatsService {
         long dp = db.count("SELECT COUNT(*) FROM disputes WHERE user_id = :uid AND status = 'PENDING'",
                 new MapSqlParameterSource("uid", uid));
         return Map.of("appeals", ap, "disputes", dp, "total", ap + dp);
+    }
+
+    /** 区间代码 → [起, 止]：year=本年度，6m=近6月，3m=近3月。 */
+    private LocalDate[] rangeOf(String code, int year) {
+        LocalDate now = LocalDate.now();
+        if ("3m".equals(code)) return new LocalDate[]{now.minusMonths(3), now};
+        if ("6m".equals(code)) return new LocalDate[]{now.minusMonths(6), now};
+        return new LocalDate[]{LocalDate.of(year, 1, 1), LocalDate.of(year, 12, 31)};
     }
 }

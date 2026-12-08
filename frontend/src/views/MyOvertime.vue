@@ -1,8 +1,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import DisputeModal from '../components/DisputeModal.vue'
 import { api } from '../api'
 import { flashRowAtRetry, hashParam } from '../utils/flash'
@@ -16,7 +18,11 @@ const sum = ref(0)
 const ORIGIN_LABEL = { '-1': '作废', '0': '正常录入', '1': '补录', '2': '导入' }
 function originLabel(o) { return ORIGIN_LABEL[String(o)] || '正常录入' }
 
-const f = ref({ keyword: '', dateFrom: '', dateTo: '', sort: 'date', order: 'desc' })
+const HOUR_OPTS = ['17:00','17:30','18:00','18:30','19:00','19:30','20:00','20:30','21:00','21:30','22:00','22:30','23:00','23:30','00:00','01:00','02:00']
+const f = ref({ keyword: '', dateFrom: '', dateTo: '', startFrom: '', startTo: '',
+                clockBand: '', clockFrom: '', clockTo: '', hoursBand: '', hoursFrom: '', hoursTo: '',
+                ratio: '', convBand: '', convFrom: '', convTo: '', origin: '',
+                sort: 'date', order: 'desc' })
 const dispute = ref(null)
 const voidOpen = ref(false)
 const loading = ref(false)
@@ -83,7 +89,32 @@ async function load() {
 }
 onMounted(load)
 
-function reset() { f.value = { keyword: '', dateFrom: '', dateTo: '' }; page.value = 1; load() }
+function applyClockBand() {
+  const v = f.value.clockBand
+  if (!v) { f.value.clockFrom = ''; f.value.clockTo = '' }
+  else if (v === '99') { f.value.clockFrom = '23:00'; f.value.clockTo = '' }
+  else { f.value.clockFrom = ''; f.value.clockTo = v + ':00' }
+  page.value = 1; load()
+}
+function applyHoursBand() {
+  const v = f.value.hoursBand
+  if (!v) { f.value.hoursFrom = ''; f.value.hoursTo = '' }
+  else { const [a, b] = v.split('-'); f.value.hoursFrom = a; f.value.hoursTo = b === '99' ? '' : b }
+  page.value = 1; load()
+}
+function applyConvBand() {
+  const v = f.value.convBand
+  if (!v) { f.value.convFrom = ''; f.value.convTo = '' }
+  else { const [a, b] = v.split('-'); f.value.convFrom = a; f.value.convTo = b === '99' ? '' : b }
+  page.value = 1; load()
+}
+function reset() {
+  f.value = { keyword: '', dateFrom: '', dateTo: '', startFrom: '', startTo: '',
+              clockFrom: '', clockTo: '', hoursBand: '', hoursFrom: '', hoursTo: '',
+              ratio: '', convBand: '', convFrom: '', convTo: '', origin: '',
+              sort: 'date', order: 'desc' }
+  page.value = 1; load()
+}
 function changePage(p) { page.value = p; load() }
 function changeSize(s) { size.value = s; page.value = 1; load() }
 
@@ -106,27 +137,56 @@ function timeText(r) {
 
 <template>
   <div>
-    <PageHead title="我的加班" desc="只展示你本人的正常记录；作废记录不在此显示。对某条有疑问，点击举手提交给管理员核对。">
+    <PageHead title="我的加班">
+      <template #title-extra><InfoTooltip content="只展示你本人的正常记录；作废记录不在此显示。对某条有疑问，点击举手提交给管理员核对。" :max-width="320" /></template>
       <template #actions>
-        <button class="btn" @click="$router.push('/appeal-overtime')">补录加班</button>
+        <button class="btn" @click="$router.push('/appeal-overtime')">申请补录加班</button>
       </template>
     </PageHead>
 
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="搜索备注" style="width:200px"
-                   @keyup.enter="page = 1; load()" />
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="200px" @change="page = 1; load()" />
+          <div class="q-range">
+            <span class="q-lb">加班时段</span>
+            <select v-model="f.startFrom" class="select q-sel" @change="page = 1; load()">
+              <option value="">起</option><option v-for="t in HOUR_OPTS" :key="'s'+t" :value="t">{{ t }}</option>
+            </select>
+            <span class="q-dash">-</span>
+            <select v-model="f.startTo" class="select q-sel" @change="page = 1; load()">
+              <option value="">止</option><option v-for="t in HOUR_OPTS" :key="'e'+t" :value="t">{{ t }}</option>
+            </select>
           </div>
-          <input v-model="f.dateFrom" class="input" type="date" style="width:150px" @change="page = 1; load()" />
-          <span class="range-dash">至</span>
-          <input v-model="f.dateTo" class="input" type="date" style="width:150px" @change="page = 1; load()" />
+          <select v-model="f.clockBand" class="select" style="width:120px" @change="applyClockBand">
+            <option value="">打卡时间</option>
+            <option value="20">20:00 前</option>
+            <option value="21">21:00 前</option>
+            <option value="22">22:00 前</option>
+            <option value="23">23:00 前</option>
+            <option value="99">23:00 后</option>
+          </select>
+          <select v-model="f.hoursBand" class="select" style="width:118px" @change="applyHoursBand">
+            <option value="">加班时长</option>
+            <option value="0-2">0 - 2 h</option>
+            <option value="2-4">2 - 4 h</option>
+            <option value="4-8">4 - 8 h</option>
+            <option value="8-99">8 h 以上</option>
+          </select>
+          <select v-model="f.ratio" class="select" style="width:100px" @change="page = 1; load()">
+            <option value="">折算系数</option><option value="0.5">0.5</option><option value="1">1.0</option>
+          </select>
+          <select v-model="f.convBand" class="select" style="width:118px" @change="applyConvBand">
+            <option value="">折算时长</option>
+            <option value="0-1">0 - 1 h</option>
+            <option value="1-3">1 - 3 h</option>
+            <option value="3-6">3 - 6 h</option>
+            <option value="6-99">6 h 以上</option>
+          </select>
+          <select v-model="f.origin" class="select" style="width:105px" @change="page = 1; load()">
+            <option value="">全部来源</option><option value="2">导入</option><option value="1">补录</option><option value="0">正常</option>
+          </select>
           <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
-          <div style="margin-left:auto" class="sm muted">
-            共 {{ total }} 条 · 本页折算合计 <b class="num-pos">{{ fmt(sum) }}</b> h
-          </div>
         </div>
       </div>
 
@@ -170,7 +230,7 @@ function timeText(r) {
             <tr v-if="!rows.length && !loading">
               <td colspan="9"><div class="empty" style="padding:32px 0">
                 <div class="t1">当前区间没有加班记录</div>
-                <div class="t2">如果确实加过班却没记录，可以点右上角「补录加班」</div>
+                <div class="t2">如果确实加过班却没记录，可以点右上角「申请补录加班」</div>
               </div></td>
             </tr>
           </tbody>
@@ -195,7 +255,13 @@ function timeText(r) {
           </table>
         </div>
       </div>
-      <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
+      <div class="flex" style="align-items:center;justify-content:space-between;padding:0 4px">
+        <span class="sm muted">本页折算合计 <b class="num-pos">{{ fmt(sum) }}</b> h</span>
+        <div class="flex" style="align-items:center;justify-content:space-between;padding:0 4px">
+        <span class="sm muted">本页折算合计 <b class="num-pos">{{ fmt(sum) }}</b> h</span>
+        <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
+      </div>
+      </div>
     </div>
 
     <DisputeModal v-if="dispute" :target="dispute" @close="dispute = null" @done="load" />

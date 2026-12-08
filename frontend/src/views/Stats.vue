@@ -1,9 +1,8 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
-import BarChart from '../components/BarChart.vue'
-import DonutChart from '../components/DonutChart.vue'
-import LineChart from '../components/LineChart.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
+import BalanceRank from '../components/BalanceRank.vue'
 import { api } from '../api'
 import { fmt } from '../store'
 
@@ -17,25 +16,15 @@ async function load() {
 }
 onMounted(load)
 
-const posBars = computed(() => (d.value?.positionDist || []).map(r => ({
-  label: r.position || '未设置', v: fmt(r.hours),
-  detail: (r.members || []).map(m => ({ name: m.name, v: fmt(m.hours) }))
-})))
 
 const posDonut = computed(() => (d.value?.positionDist || []).map(r => ({ name: r.position || '未设置', v: fmt(r.hours) })))
 
-const trend = computed(() => {
-  const rows = d.value?.monthly || []
-  return [
-    { name: '加班折算', color: 'var(--accent)', data: rows.map(r => ({ label: r.label, v: r.ot })) },
-    { name: '调休消耗', color: 'var(--warn)', data: rows.map(r => ({ label: r.label, v: r.lv })) }
-  ]
-})
 </script>
 
 <template>
   <div>
-    <PageHead title="统计分析" desc="余额占比 = 可用余额 / 累计折算；消耗占比 = 已使用 / 累计折算，口径与首页电量一致。">
+    <PageHead title="统计分析">
+      <template #title-extra><InfoTooltip content="余额占比 = 可用余额 / 累计折算；消耗占比 = 已使用 / 累计折算，口径与首页电量一致。" :max-width="320" /></template>
       <template #actions>
         <select v-model="range" class="select" style="width:150px" @change="load">
           <option value="year">本年度</option>
@@ -57,32 +46,10 @@ const trend = computed(() => {
         <div class="stat-trend muted">消耗 {{ d.usedPct }}%</div></div>
     </div>
 
-    <div class="chart-grid" style="margin-top:16px">
-      <div class="card">
-        <div class="card-head"><div class="card-title">岗位加班分布 <span class="card-sub">折算后 · 悬停看成员</span></div></div>
-        <div class="card-body tight">
-          <BarChart v-if="posBars.length" :data="posBars" :height="280" />
-          <div v-else class="empty"><div class="t1">当前区间没有数据</div></div>
-        </div>
-      </div>
-      <div class="card">
-        <div class="card-head"><div class="card-title">岗位余额占比</div></div>
-        <div class="card-body">
-          <DonutChart v-if="posDonut.length" :data="posDonut" />
-          <div v-else class="empty"><div class="t1">暂无数据</div></div>
-        </div>
-      </div>
-    </div>
-
     <div class="card" style="margin-top:16px">
-      <div class="card-head">
-        <div class="card-title">加班与调休趋势 <span class="card-sub">近 12 个月</span></div>
-        <div class="chart-legend" style="padding:0">
-          <span><i style="background:var(--accent)"></i>加班折算</span>
-          <span><i style="background:var(--warn)"></i>调休消耗</span>
-        </div>
+      <div class="card-body">
+        <BalanceRank :limit="10" />
       </div>
-      <div class="chart-box"><LineChart :series="trend" :height="320" /></div>
     </div>
 
     <div class="card" style="margin-top:16px">

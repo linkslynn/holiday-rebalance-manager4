@@ -1,7 +1,6 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
-import Battery from '../components/Battery.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
@@ -35,23 +34,9 @@ function changeSize(s) { size.value = s; page.value = 1; load() }
 
 <template>
   <div>
-    <PageHead title="我的余额" desc="累计折算 − 已使用 = 可用余额；下方流水为每一次折算入账与调休扣减的留痕。" />
+    <PageHead title="台账记录" desc="每一次折算入账与调休扣减的流水留痕。" />
 
-    <div class="stat-grid">
-      <Battery :earned="totals.earned" :used="totals.used" :balance="totals.balance" title="我的可用调休余额" />
-      <div class="stat-card">
-        <div class="stat-label">累计折算</div>
-        <div class="stat-num">{{ fmt(totals.earned) }}<span class="unit">h</span></div>
-        <div class="stat-trend muted">全部正常加班折算之和</div>
-      </div>
-      <div class="stat-card">
-        <div class="stat-label">已使用</div>
-        <div class="stat-num">{{ fmt(totals.used) }}<span class="unit">h</span></div>
-        <div class="stat-trend muted">全部正常调休之和</div>
-      </div>
-    </div>
-
-    <div class="card" style="margin-top:16px">
+    <div class="card">
       <div class="card-head">
         <div class="card-title">余额流水 <span class="card-sub">共 {{ total }} 条</span></div>
         <button class="icon-btn" title="刷新" @click="load"><Icon name="refresh" :size="16" /></button>
@@ -59,10 +44,11 @@ function changeSize(s) { size.value = s; page.value = 1; load() }
       <div class="table-wrap" style="border:none;border-radius:0">
         <table class="table table-center">
           <thead>
-            <tr><th>时间</th><th>类型</th><th>变动</th><th>变动后余额</th><th>关联单号</th><th>备注</th></tr>
+            <tr><th>关联单号</th><th>时间</th><th>类型</th><th>变动</th><th>变动后余额</th><th>备注</th></tr>
           </thead>
           <tbody>
             <tr v-for="r in rows" :key="r.id">
+              <td class="mono">{{ r.refNo || '—' }}</td>
               <td class="sm">{{ r.createdAt }}</td>
               <td><span class="tag" :class="r.bizType === 'USE' ? 'tag-warn' : r.bizType === 'EARN' ? 'tag-ok' : 'tag-neutral'">
                 {{ typeLabel[r.bizType] || r.bizType }}</span></td>
@@ -70,7 +56,6 @@ function changeSize(s) { size.value = s; page.value = 1; load() }
                 {{ Number(r.amount) > 0 ? '+' : '' }}{{ fmt(r.amount) }} h
               </td>
               <td class="num"><b>{{ fmt(r.balanceAfter) }}</b> h</td>
-              <td class="mono">{{ r.refNo || '—' }}</td>
               <td class="sm muted">{{ r.remark || '—' }}</td>
             </tr>
             <tr v-if="!rows.length && !loading">

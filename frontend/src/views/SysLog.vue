@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
@@ -31,7 +32,9 @@ function changeSize(s) { size.value = s; page.value = 1; load() }
 
 <template>
   <div>
-    <PageHead title="系统日志" desc="会话事件：谁进来了、谁走了、谁登录失败。与「审计日志」是同一批留痕的两个视角。" />
+    <PageHead title="系统日志">
+      <template #title-extra><InfoTooltip content="会话事件：谁进来了、谁走了、谁登录失败。与「审计日志」是同一批留痕的两个视角。" :max-width="320" /></template>
+    </PageHead>
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">

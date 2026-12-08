@@ -41,7 +41,7 @@ public class AttachmentController {
                                                        jakarta.servlet.http.HttpServletRequest request) {
         String ticket = request.getParameter("ticket");
         if (ticket != null && !ticket.isBlank()) service.checkTicket(id, ticket);
-        else service.assertVisible(id, com.tiaoxiu.v4.common.Ctx.get());
+        else if (!service.isPublicImage(id)) service.assertVisible(id, com.tiaoxiu.v4.common.Ctx.get());
         var meta = service.meta(id);
         Path p = service.pathOf(id);
         String name = String.valueOf(meta.get("fileName"));
@@ -49,7 +49,8 @@ public class AttachmentController {
         String mime = String.valueOf(meta.get("mime"));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        (download == 1 ? "attachment" : "inline") + "; filename*=UTF-8''" + encoded)
+                        (download == 1 || !(mime.startsWith("image/") || "application/pdf".equals(mime))
+                                ? "attachment" : "inline") + "; filename*=UTF-8''" + encoded)
                 .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
                 .contentType(MediaType.parseMediaType(mime == null ? "application/octet-stream" : mime))
                 .body(new FileSystemResource(p));

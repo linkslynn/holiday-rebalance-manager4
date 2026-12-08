@@ -5,8 +5,7 @@ import com.tiaoxiu.v4.common.PageData;
 import org.springframework.jdbc.core.namedparam.MapSqlParameterSource;
 import org.springframework.stereotype.Service;
 
-import java.util.List;
-import java.util.Map;
+import java.util.*;
 
 /**
  * 余额口径（与 v4.33 原型一致）：
@@ -56,26 +55,60 @@ public class BalanceService {
                 new MapSqlParameterSource("uid", userId), page, size);
     }
 
-    /** 全体员工余额（离职冻结的单独标记，聚合时排除）。 */
-    public List<Map<String, Object>> allStaff(String dept, String position, boolean onlyActive) {
-        String where = " WHERE 1=1 "
-                + (dept == null || dept.isBlank() ? "" : " AND u.department = :dept ")
-                + (position == null || position.isBlank() ? "" : " AND u.position = :position ")
-                + (onlyActive ? " AND u.status = 'ACTIVE' " : " ");
-        return db.list("""
+    /** 全体员工余额：支持姓名模糊、部门、岗位、日期区间与多字段排序。 */
+    public List<Map<String, Object>> allStaff(String dept, String position, String kw,
+                                              String from, String to, String sort) {
+        // 离职/禁用账号不参与余额统计
+        StringBuilder where = new StringBuilder(" WHERE u.status = 'ACTIVE' ");
+        if (dept != null && !dept.isBlank()) where.append(" AND u.department = :dept ");
+        if (position != null && !position.isBlank()) where.append(" AND u.position = :position ");
+        if (kw != null && !kw.isBlank()) where.append(" AND u.name LIKE :kw ");
+
+        String otFilter = "";
+        String lvFilter = "";
+        if (from != null && !from.isBlank()) { otFilter += " AND overtime_date >= :from "; lvFilter += " AND use_date >= :from "; }
+        if (to != null && !to.isBlank()) { otFilter += " AND overtime_date <= :to "; lvFilter += " AND use_date <= :to "; }
+
+        String order = buildOrder(sort);
+        String sql = """
             SELECT u.id, u.username, u.name, u.department, u.position, u.status, u.balance_frozen,
-                   IFNULL(o.earned, 0) AS earned, IFNULL(l.used, 0) AS used,
+                   IFNULL(o.earned, 0) AS earned, IFNULL(o.raw, 0) AS rawHours, IFNULL(l.used, 0) AS used,
                    IFNULL(o.earned, 0) - IFNULL(l.used, 0) AS balance
             FROM users u
-            LEFT JOIN (SELECT user_id, SUM(converted_hours) earned FROM overtime_records
-                        WHERE status = 'NORMAL' GROUP BY user_id) o ON o.user_id = u.id
+            LEFT JOIN (SELECT user_id, SUM(converted_hours) earned, SUM(raw_hours) raw FROM overtime_records
+                        WHERE status = 'NORMAL' %s GROUP BY user_id) o ON o.user_id = u.id
             LEFT JOIN (SELECT user_id, SUM(hours) used FROM leave_records
-                        WHERE status = 'NORMAL' GROUP BY user_id) l ON l.user_id = u.id
+                        WHERE status = 'NORMAL' %s GROUP BY user_id) l ON l.user_id = u.id
             JOIN user_roles ur ON ur.user_id = u.id
             JOIN roles r ON r.id = ur.role_id AND r.code = 'EMPLOYEE'
-            """ + where + " ORDER BY balance DESC", 
-            new MapSqlParameterSource()
-                .addValue("dept", dept).addValue("position", position));
+            """.formatted(otFilter, lvFilter) + where + order;
+        return db.list(sql, new MapSqlParameterSource()
+                .addValue("dept", dept).addValue("position", position)
+                .addValue("kw", kw == null ? null : "%" + kw.trim() + "%")
+                .addValue("from", from).addValue("to", to));
+    }
+
+    /** 排序白名单：支持 name/earned/used/balance/rawHours，多字段用逗号分隔，如 "earned:desc,name:asc"。 */
+    private String buildOrder(String sort) {
+        Set<String> allow = Set.of("name", "earned", "used", "balance", "rawHours");
+        List<String> parts = new ArrayList<>();
+        if (sort != null && !sort.isBlank()) {
+            for (String seg : sort.split(",")) {
+                String[] kv = seg.split(":");
+                String col = kv[0].trim();
+                if (!allow.contains(col)) continue;
+                String dir = kv.length > 1 && "desc".equalsIgnoreCase(kv[1].trim()) ? "DESC" : "ASC";
+                String expr = switch (col) {
+                    case "name" -> "u.name";
+                    case "rawHours" -> "rawHours";
+                    default -> col;
+                };
+                parts.add(expr + " " + dir);
+            }
+        }
+        if (parts.isEmpty()) parts.add("balance DESC");
+        parts.add("u.id ASC");   // 稳定排序，避免同值时顺序跳动
+        return " ORDER BY " + String.join(", ", parts);
     }
 
     public static double round(double v) { return Math.round(v * 100) / 100.0; }

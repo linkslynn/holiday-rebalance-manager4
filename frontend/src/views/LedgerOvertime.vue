@@ -6,8 +6,9 @@ import Modal from '../components/Modal.vue'
 import ImportModal from '../components/ImportModal.vue'
 import AttachBox from '../components/AttachBox.vue'
 import TimeField from '../components/TimeField.vue'
-import Tip from '../components/Tip.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import { api, download } from '../api'
 import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { fmt, toast, state, DAY_LABEL, can } from '../store'
@@ -26,10 +27,10 @@ function goSource(r) {
   location.hash = '#/approval?highlight=' + encodeURIComponent(r.bizNo || '')
 }
 
-const showDept = ref(localStorage.getItem('tx4.col.dept') !== '0')
+const showDept = ref(localStorage.getItem('tx4.col.dept.v2') === '1')
 function toggleDept() {
   showDept.value = !showDept.value
-  localStorage.setItem('tx4.col.dept', showDept.value ? '1' : '0')
+  localStorage.setItem('tx4.col.dept.v2', showDept.value ? '1' : '0')
 }
 
 const ORIGIN_LABEL = { '-1': '作废', '0': '正常录入', '1': '补录', '2': '导入' }
@@ -209,10 +210,12 @@ const rowConverted = row => {
 }
 
 const canSubmit = computed(() => items.value.every(r => {
-  if (!r.userId || !r.date || !r.mode || !r.calcMode) return false
+  if (!r.userId || !r.date || !r.mode) return false
+  if (r.mode === 'OVERTIME' && !r.calcMode) return false
   if (r.mode === 'MANUAL') return Number(r.convertedHours) > 0 && !r.err
   if (!r.clock) return false
   if (r.calcMode === 'STANDARD' && !String(r.remark || '').trim()) return false
+  if (r.mode === 'MANUAL' && !String(r.remark || '').trim()) return false
   return r.start && r.end && !r.err
 }))
 
@@ -234,7 +237,7 @@ async function submit() {
   submitting.value = true
   try {
     const payload = items.value.map(r => ({
-      userId: r.userId, date: r.date, mode: r.mode, calcMode: r.calcMode,
+      userId: r.userId, date: r.date, mode: r.mode, calcMode: r.mode === 'OVERTIME' ? r.calcMode : null,
       start: r.mode === 'MANUAL' ? null : r.start,
       end: r.mode === 'MANUAL' ? null : r.end,
       clock: r.mode === 'MANUAL' ? null : r.clock,
@@ -290,7 +293,10 @@ function timeText(r) {
 
 <template>
   <div>
-    <PageHead title="加班台账" desc="自动模式扣除 12:30-14:00、18:00-18:30 休息时段；标准模式按区间总时长计算且备注必填。工作日满 2 小时、休息日与节假日满 3 小时才计入。">
+    <PageHead title="加班台账">
+      <template #title-extra>
+        <InfoTooltip content="自动模式扣除 12:30-14:00、18:00-18:30 休息时段；标准模式按区间总时长计算且备注必填。工作日满 2 小时、休息日与节假日满 3 小时才计入。" :max-width="360" />
+      </template>
       <template #actions>
         <button class="btn" :disabled="exporting" @click="doExport">
           <Icon name="download" :size="16" />{{ exporting ? '导出中…' : '导出' }}
@@ -320,32 +326,30 @@ function timeText(r) {
             <option value="">全部岗位</option>
             <option v-for="p in positions" :key="p" :value="p">{{ p }}</option>
           </select>
-          <input v-model="f.dateFrom" class="input" type="date" style="width:148px" @change="page = 1; load()" />
-          <span class="range-dash">至</span>
-          <input v-model="f.dateTo" class="input" type="date" style="width:148px" @change="page = 1; load()" />
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="248px" @change="page = 1; load()" />
           <select v-model="f.status" class="select" style="width:120px" @change="page = 1; load()">
             <option value="ALL">全部状态</option>
             <option value="NORMAL">正常</option>
             <option value="VOID">已作废</option>
           </select>
           <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
-          <div style="margin-left:auto" class="sm muted">
-            共 {{ total }} 条 · 本页折算合计 <b class="num-pos">{{ fmt(sum) }}</b> h
-          </div>
         </div>
       </div>
 
-      <div class="flex" style="justify-content:flex-end;padding:0 2px 6px">
-        <label class="col-toggle">
-          <input type="checkbox" :checked="showDept" @change="toggleDept" />
-          显示部门列
-        </label>
-      </div>
       <div class="table-wrap" style="border:none;border-radius:0">
         <table class="table table-center keep-cols" :class="{ 'hide-dept': !showDept }">
           <thead>
             <tr>
-              <th class="sortable" @click="setSort('name')">员工<i class="sort-ind" :class="{ on: sortDir('name') }">{{ sortIcon('name') }}</i></th>
+              <th class="sortable" @click="setSort('name')">
+                员工<i class="sort-ind" :class="{ on: sortDir('name') }">{{ sortIcon('name') }}</i>
+                <button type="button" class="dept-toggle" :class="{ on: showDept }"
+                        :title="showDept ? '隐藏部门列' : '显示部门列'" @click.stop="toggleDept">
+                  <svg width="13" height="11" viewBox="0 0 13 11" aria-hidden="true">
+                    <path d="M5.2 1.2L1.4 5.5l3.8 4.3z" fill="currentColor"/>
+                    <path d="M7.8 1.2l3.8 4.3-3.8 4.3z" fill="currentColor"/>
+                  </svg>
+                </button>
+              </th>
               <th>部门</th>
               <th class="sortable" @click="setSort('date')">日期<i class="sort-ind" :class="{ on: sortDir('date') }">{{ sortIcon('date') }}</i></th>
               <th>日类型</th><th>加班时段</th><th>打卡时间</th>
@@ -391,7 +395,10 @@ function timeText(r) {
           </tbody>
         </table>
       </div>
-      <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
+      <div class="flex" style="align-items:center;justify-content:space-between;padding:0 4px">
+             <span class="sm muted">本页合计 <b class="num-pos">{{ fmt(sum) }}</b> h</span>
+             <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
+           </div>
     </div>
 
     <!-- 录入 / 修改 -->
@@ -418,15 +425,15 @@ function timeText(r) {
               <input v-model="row.date" class="input" type="date" @change="onDate(row)" />
             </div>
             <div class="form-item">
-              <label class="form-label"><span class="req">*</span>模式<Tip text="1. 加班转休：正常工作日和法定节假日加班转调休；\n2. 其他转休：非加班转休，如项目奖励、领导特批等除加班外的转休时长。" :width="280" /></label>
-              <select v-model="row.mode" class="select" @change="row.start = ''; row.end = ''; row.clock = ''; row.convertedHours = ''; row.calc = null">
+              <label class="form-label"><span class="req">*</span>模式<InfoTooltip content="1. 加班转休：正常工作日和法定节假日加班转调休；\n2. 其他转休：非加班转休，如项目奖励、领导特批等除加班外的转休时长。" :max-width="280" /></label>
+              <select v-model="row.mode" class="select" @change="row.start = ''; row.end = ''; row.clock = ''; row.convertedHours = ''; row.calc = null; if (row.mode === 'MANUAL') row.calcMode = ''">
                 <option value="">请选择模式</option>
                 <option value="OVERTIME">加班转休</option>
                 <option value="MANUAL">其他转休（手工填时长）</option>
               </select>
             </div>
-            <div class="form-item">
-              <label class="form-label"><span class="req">*</span>计算模式<Tip text="自动：扣除 12:30-14:00、18:00-18:30 休息时段；\n标准：按区间总时长计算，不扣除，备注必填。" :width="240" /></label>
+            <div v-if="row.mode === 'OVERTIME'" class="form-item">
+              <label class="form-label"><span class="req">*</span>计算模式<InfoTooltip content="自动：扣除 12:30-14:00、18:00-18:30 休息时段；\n标准：按区间总时长计算，不扣除，备注必填。" :max-width="240" /></label>
               <select v-model="row.calcMode" class="select" @change="recalc(row)">
                 <option value="">请选择计算模式</option>
                 <option value="AUTO">自动（扣除休息时段）</option>
@@ -439,11 +446,11 @@ function timeText(r) {
             </div>
             <template v-if="row.mode === 'OVERTIME'">
               <div class="form-item">
-                <label class="form-label"><span class="req">*</span>开始时间<Tip text="工作日/补班日：18:30-次日 02:00 可填（09:00-18:00 为上班时段）；休息日/节假日：全天可填（02:00-08:00 除外）" :width="300" /></label>
+                <label class="form-label"><span class="req">*</span>开始时间<InfoTooltip content="工作日/补班日：18:30-次日 02:00 可填（09:00-18:00 为上班时段）；休息日/节假日：全天可填（02:00-08:00 除外）" :max-width="300" /></label>
                 <TimeField v-model="row.start" @change="recalc(row)" />
               </div>
               <div class="form-item">
-                <label class="form-label"><span class="req">*</span>结束时间<Tip text="跨午夜加班请正常选择次日时间，系统将自动识别并计算。" :width="240" /></label>
+                <label class="form-label"><span class="req">*</span>结束时间<InfoTooltip content="跨午夜加班请正常选择次日时间，系统将自动识别并计算。" :max-width="240" /></label>
                 <TimeField v-model="row.end" @change="recalc(row)" />
               </div>
               <div class="form-item">
@@ -460,13 +467,14 @@ function timeText(r) {
             </div>
             <div class="form-item" style="grid-column:span 2">
               <label class="form-label">
-                <span v-if="row.calcMode === 'STANDARD'" class="req">*</span>备注
+                <span v-if="row.calcMode === 'STANDARD' || row.mode === 'MANUAL'" class="req">*</span>备注
               </label>
               <textarea v-model="row.remark" class="input note-area" rows="1" maxlength="200"
-                     :placeholder="row.calcMode === 'STANDARD' ? '标准模式必填：说明休息时间未休息（如：值班期间未休午休）' : '事由，便于日后核对'" />
+                     :placeholder="row.mode === 'MANUAL' ? '其他转休必填：说明事由（如项目奖励、领导特批）'
+                                    : (row.calcMode === 'STANDARD' ? '标准模式必填：说明休息时间未休息（如：值班期间未休午休）' : '事由，便于日后核对')" />
             </div>
             <div class="form-item" style="grid-column:1 / -1">
-              <label class="form-label">凭证（本条记录）<Tip text="支持 jpg / png / pdf，单张不超过 15MB；打卡截图或领导知情聊天记录。" :width="240" /></label>
+              <label class="form-label">凭证（本条记录）<InfoTooltip content="支持 jpg / png / pdf，单张不超过 15MB；打卡截图或领导知情聊天记录。" :max-width="240" /></label>
               <AttachBox v-model="row.attachments" biz-type="OVERTIME" :max="3" />
             </div>
           </div>

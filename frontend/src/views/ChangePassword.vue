@@ -6,6 +6,7 @@ import { api } from '../api'
 import { state, toast, logout } from '../store'
 
 const router = useRouter()
+const show = ref({ old: false, newPwd: false, confirm: false })
 const oldPwd = ref('')
 const newPwd = ref('')
 const confirm = ref('')
@@ -58,11 +59,21 @@ async function submit() {
         <form @submit.prevent="submit">
           <div class="form-item">
             <label class="form-label"><span class="req">*</span>当前密码</label>
-            <input v-model="oldPwd" class="input" type="password" placeholder="请输入当前密码" autocomplete="current-password" />
+            <div class="pwd-wrap">
+              <input v-model="oldPwd" class="input" :type="show.old ? 'text' : 'password'" placeholder="请输入当前密码" autocomplete="current-password" />
+              <button type="button" class="pwd-eye" :title="show.old ? '隐藏密码' : '显示密码'" @click="show.old = !show.old">
+                <Icon :name="show.old ? 'eyeOff' : 'eye'" :size="16" />
+              </button>
+            </div>
           </div>
           <div class="form-item">
             <label class="form-label"><span class="req">*</span>新密码</label>
-            <input v-model="newPwd" class="input" type="password" placeholder="请输入新密码" autocomplete="new-password" />
+            <div class="pwd-wrap">
+              <input v-model="newPwd" class="input" :type="show.newPwd ? 'text' : 'password'" placeholder="请输入新密码" autocomplete="new-password" />
+              <button type="button" class="pwd-eye" :title="show.newPwd ? '隐藏密码' : '显示密码'" @click="show.newPwd = !show.newPwd">
+                <Icon :name="show.newPwd ? 'eyeOff' : 'eye'" :size="16" />
+              </button>
+            </div>
             <div class="pwd-rules">
               <div v-for="(r, i) in rules" :key="i" class="pwd-rule" :class="r.ok ? 'ok' : (r.soft ? 'soft' : 'bad')">
                 <span class="mark">{{ r.ok ? '✓' : '✗' }}</span>{{ r.text }}
@@ -71,7 +82,12 @@ async function submit() {
           </div>
           <div class="form-item">
             <label class="form-label"><span class="req">*</span>确认新密码</label>
-            <input v-model="confirm" class="input" type="password" placeholder="再次输入新密码" autocomplete="new-password" />
+            <div class="pwd-wrap">
+              <input v-model="confirm" class="input" :type="show.confirm ? 'text' : 'password'" placeholder="再次输入新密码" autocomplete="new-password" />
+              <button type="button" class="pwd-eye" :title="show.confirm ? '隐藏密码' : '显示密码'" @click="show.confirm = !show.confirm">
+                <Icon :name="show.confirm ? 'eyeOff' : 'eye'" :size="16" />
+              </button>
+            </div>
           </div>
 
           <div v-if="err" class="form-error show">{{ err }}</div>
@@ -86,3 +102,20 @@ async function submit() {
     </div>
   </div>
 </template>
+
+<style scoped>
+/* 密码框：图标绝对定位在输入框内右侧 */
+.pwd-wrap { position: relative; display: block; }
+.pwd-wrap .input { padding-right: 40px; }
+.pwd-eye {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  width: 26px; height: 26px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: none; background: transparent; box-shadow: none;
+  border-radius: 4px; color: var(--text-3);
+  cursor: pointer; line-height: 1;
+  transition: color .12s, background .12s;
+}
+.pwd-eye:hover { color: var(--text); background: var(--surface-3); }
+.pwd-eye svg { display: block; }
+</style>

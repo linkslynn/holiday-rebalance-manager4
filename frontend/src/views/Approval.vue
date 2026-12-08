@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
@@ -125,7 +126,8 @@ async function confirmAct() {
 
 <template>
   <div>
-    <PageHead title="审批中心" desc="逐条处理员工补录与记录疑问；不提供批量操作，避免大面积误操作。">
+    <PageHead title="审批中心">
+      <template #title-extra><InfoTooltip content="逐条处理员工补录与记录疑问；不提供批量操作，避免大面积误操作。" :max-width="320" /></template>
       <template #actions>
         <span class="tag tag-warn">待处理 {{ rows.filter(r => r.status === 'PENDING').length }} 条</span>
       </template>

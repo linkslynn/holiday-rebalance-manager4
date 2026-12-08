@@ -1,11 +1,13 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
 import TimeField from '../components/TimeField.vue'
 import ImportModal from '../components/ImportModal.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import { api, download } from '../api'
 import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { fmt, toast, state, can } from '../store'
@@ -16,10 +18,10 @@ const page = ref(1)
 const size = ref(20)
 const sum = ref(0)
 const loading = ref(false)
-const showDept = ref(localStorage.getItem('tx4.col.dept') !== '0')
+const showDept = ref(localStorage.getItem('tx4.col.dept.v2') === '1')
 function toggleDept() {
   showDept.value = !showDept.value
-  localStorage.setItem('tx4.col.dept', showDept.value ? '1' : '0')
+  localStorage.setItem('tx4.col.dept.v2', showDept.value ? '1' : '0')
 }
 
 const ORIGIN_LABEL = { '-1': '作废', '0': '正常录入', '1': '补录', '2': '导入' }
@@ -232,7 +234,10 @@ async function doRestore() {
 
 <template>
   <div>
-    <PageHead title="调休台账" desc="自动模式扣除午休 12:30-14:00（9:00-18:00 记 7.5 小时）；标准模式按区间总时长且备注必填。节假日与周末不可申请（补班日除外），0:00-9:00、18:00-24:00 不可申请，时长 30 分钟一跳。">
+    <PageHead title="调休台账">
+      <template #title-extra>
+        <InfoTooltip content="自动模式扣除午休 12:30-14:00（09:00-18:00 记 7.5 小时）；标准模式按区间总时长计算且备注必填。节假日与周末不可申请（补班日除外），0:00-9:00、18:00-24:00 不可申请，时长 30 分钟一档。" :max-width="360" />
+      </template>
       <template #actions>
         <button class="btn" :disabled="exporting" @click="doExport">
           <Icon name="download" :size="16" />{{ exporting ? '导出中…' : '导出' }}
@@ -262,32 +267,30 @@ async function doRestore() {
             <option value="">全部岗位</option>
             <option v-for="p in positions" :key="p" :value="p">{{ p }}</option>
           </select>
-          <input v-model="f.dateFrom" class="input" type="date" style="width:148px" @change="page = 1; load()" />
-          <span class="range-dash">至</span>
-          <input v-model="f.dateTo" class="input" type="date" style="width:148px" @change="page = 1; load()" />
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="248px" @change="page = 1; load()" />
           <select v-model="f.status" class="select" style="width:120px" @change="page = 1; load()">
             <option value="ALL">全部状态</option>
             <option value="NORMAL">正常</option>
             <option value="VOID">已作废</option>
           </select>
           <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
-          <div style="margin-left:auto" class="sm muted">
-            共 {{ total }} 条 · 本页合计 <b class="num-neg">{{ fmt(sum) }}</b> h
-          </div>
         </div>
       </div>
 
-      <div class="flex" style="justify-content:flex-end;padding:0 2px 6px">
-        <label class="col-toggle">
-          <input type="checkbox" :checked="showDept" @change="toggleDept" />
-          显示部门列
-        </label>
-      </div>
       <div class="table-wrap" style="border:none;border-radius:0">
         <table class="table table-center keep-cols" :class="{ 'hide-dept': !showDept }">
           <thead>
             <tr>
-              <th class="sortable" @click="setSort('name')">员工<i class="sort-ind" :class="{ on: sortDir('name') }">{{ sortIcon('name') }}</i></th>
+              <th class="sortable" @click="setSort('name')">
+                员工<i class="sort-ind" :class="{ on: sortDir('name') }">{{ sortIcon('name') }}</i>
+                <button type="button" class="dept-toggle" :class="{ on: showDept }"
+                        :title="showDept ? '隐藏部门列' : '显示部门列'" @click.stop="toggleDept">
+                  <svg width="13" height="11" viewBox="0 0 13 11" aria-hidden="true">
+                    <path d="M5.2 1.2L1.4 5.5l3.8 4.3z" fill="currentColor"/>
+                    <path d="M7.8 1.2l3.8 4.3-3.8 4.3z" fill="currentColor"/>
+                  </svg>
+                </button>
+              </th>
               <th>部门</th>
               <th class="sortable" @click="setSort('date')">日期<i class="sort-ind" :class="{ on: sortDir('date') }">{{ sortIcon('date') }}</i></th>
               <th>开始</th><th>结束</th>
@@ -328,7 +331,10 @@ async function doRestore() {
           </tbody>
         </table>
       </div>
-      <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
+      <div class="flex" style="align-items:center;justify-content:space-between;padding:0 4px">
+             <span class="sm muted">本页合计 <b class="num-neg">{{ fmt(sum) }}</b> h</span>
+             <Pager :total="total" :page="page" :size="size" @update:page="changePage" @update:size="changeSize" />
+           </div>
     </div>
 
     <Modal v-if="entryOpen" :title="editId ? '修改调休记录' : `录入调休（一次最多 ${MAX} 条）`" width="xxwide"

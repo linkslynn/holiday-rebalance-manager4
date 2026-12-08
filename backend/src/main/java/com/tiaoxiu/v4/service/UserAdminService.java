@@ -13,16 +13,19 @@ import java.util.*;
 
 @Service
 public class UserAdminService {
+    private final ConfigService cfg;
     private final Db db;
     private final LogService logs;
     private final AuthService auth;
     private final BCryptPasswordEncoder enc;
 
-    public UserAdminService(Db db, LogService logs, AuthService auth, BCryptPasswordEncoder enc) {
+    public UserAdminService(Db db, LogService logs, AuthService auth, BCryptPasswordEncoder enc, ConfigService cfg) {
         this.db = db;
         this.logs = logs;
         this.auth = auth;
         this.enc = enc;
+    
+        this.cfg = cfg;
     }
 
     public PageData<Map<String, Object>> list(Map<String, Object> f, int page, int size) {
@@ -85,7 +88,7 @@ public class UserAdminService {
 
         String pwd = trim(req.get("password"));
         if (pwd == null) pwd = "Tiaoxiu@" + new Random().nextInt(9000, 9999);
-        List<String> errs = AuthService.pwdErrors(pwd, username);
+        List<String> errs = AuthService.pwdErrors(pwd, username, (int) cfg.num("pwd.min.length", 8));
         if (!errs.isEmpty()) throw new BizException("初始密码不符合规则：" + String.join("、", errs));
 
         long id = db.insert("""
@@ -206,10 +209,21 @@ public class UserAdminService {
     }
 
     public Map<String, Object> options() {
-        List<String> depts = db.list("SELECT name FROM departments ORDER BY sort, name").stream()
-                .map(x -> Db.str(x, "name")).toList();
-        List<String> positions = db.list("SELECT name FROM positions ORDER BY sort, name").stream()
-                .map(x -> Db.str(x, "name")).toList();
+        // 只展示在职员工实际使用的部门/岗位，避免字典里的历史值干扰筛选
+        List<String> depts = db.list("""
+            SELECT DISTINCT u.department AS name FROM users u
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN roles r ON r.id = ur.role_id AND r.code = 'EMPLOYEE'
+            WHERE u.status = 'ACTIVE' AND u.department IS NOT NULL AND u.department <> ''
+            ORDER BY u.department
+            """, null).stream().map(x -> Db.str(x, "name")).toList();
+        List<String> positions = db.list("""
+            SELECT DISTINCT u.position AS name FROM users u
+            JOIN user_roles ur ON ur.user_id = u.id
+            JOIN roles r ON r.id = ur.role_id AND r.code = 'EMPLOYEE'
+            WHERE u.status = 'ACTIVE' AND u.position IS NOT NULL AND u.position <> ''
+            ORDER BY u.position
+            """, null).stream().map(x -> Db.str(x, "name")).toList();
         List<Map<String, Object>> staff = db.list("""
             SELECT u.id, u.name, u.username, u.department, u.position
             FROM users u JOIN user_roles ur ON ur.user_id = u.id

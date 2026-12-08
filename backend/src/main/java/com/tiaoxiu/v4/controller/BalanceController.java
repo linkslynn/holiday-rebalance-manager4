@@ -27,9 +27,13 @@ public class BalanceController {
 
     @GetMapping("/staff")
     public R staff(@RequestParam(required = false) String dept,
-                   @RequestParam(required = false) String position) {
+                   @RequestParam(required = false) String position,
+                   @RequestParam(required = false) String kw,
+                   @RequestParam(required = false) String from,
+                   @RequestParam(required = false) String to,
+                   @RequestParam(required = false) String sort) {
         if (!Ctx.get().isManagerSide()) throw new BizException(403, "无权限查看全员余额");
-        List<Map<String, Object>> rows = service.allStaff(dept, position, true);
+        List<Map<String, Object>> rows = service.allStaff(dept, position, kw, from, to, sort);
         double total = rows.stream().mapToDouble(r -> ((Number) r.get("balance")).doubleValue()).sum();
         return R.ok(Map.of("rows", rows, "totalBalance", Math.round(total * 100) / 100.0));
     }

@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
@@ -11,7 +12,7 @@ const rows = ref([])
 const total = ref(0)
 const page = ref(1)
 const size = ref(20)
-const f = ref({ keyword: '', dept: '', position: '', status: 'ALL' })
+const f = ref({ keyword: '', dept: '', position: '', status: 'ACTIVE' })
 const loading = ref(false)
 
 const formOpen = ref(false)
@@ -33,7 +34,7 @@ async function load() {
 }
 onMounted(load)
 
-function reset() { f.value = { keyword: '', dept: '', position: '', status: 'ALL' }; page.value = 1; load() }
+function reset() { f.value = { keyword: '', dept: '', position: '', status: 'ACTIVE' }; page.value = 1; load() }
 function changePage(p) { page.value = p; load() }
 function changeSize(s) { size.value = s; page.value = 1; load() }
 
@@ -84,7 +85,8 @@ async function resetPwd() {
 
 <template>
   <div>
-    <PageHead title="用户管理" desc="管理员账号不出现在列表里；其他人不允许变更为录入员或管理员，角色须与创建时一致。">
+    <PageHead title="用户管理">
+      <template #title-extra><InfoTooltip content="管理员账号不出现在列表里；其他人不允许变更为录入员或管理员，角色须与创建时一致。" :max-width="320" /></template>
       <template #actions>
         <button class="btn btn-primary" @click="openCreate"><Icon name="plus" :size="16" />新建用户</button>
       </template>

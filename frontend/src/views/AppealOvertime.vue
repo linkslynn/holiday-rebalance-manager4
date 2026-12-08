@@ -1,10 +1,10 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Modal from '../components/Modal.vue'
 import AttachBox from '../components/AttachBox.vue'
 import TimeField from '../components/TimeField.vue'
-import Tip from '../components/Tip.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
 import { state, fmt, toast, DAY_LABEL } from '../store'
@@ -59,9 +59,10 @@ function onDate(r) {
   }).catch(() => recalc(r))
 }
 
-const valid = computed(() => rows.value.every(r => r.date && r.mode && r.calcMode && !r.err
+const valid = computed(() => rows.value.every(r => r.date && r.mode && (r.mode === 'MANUAL' || r.calcMode) && !r.err
   && (r.mode === 'MANUAL' ? Number(r.convertedHours) > 0 : (r.start && r.end && r.clock))
   && (r.calcMode !== 'STANDARD' || String(r.remark || '').trim())
+  && (r.mode !== 'MANUAL' || String(r.remark || '').trim())
   && (r.attachments || []).length > 0))
 
 async function submit() {
@@ -72,7 +73,7 @@ async function submit() {
       await api.post('/appeals', {
         kind: 'OT',
         payload: {
-          date: r.date, mode: r.mode, calcMode: r.calcMode,
+          date: r.date, mode: r.mode, calcMode: r.mode === 'OVERTIME' ? r.calcMode : null,
           start: r.mode === 'MANUAL' ? null : r.start,
           end: r.mode === 'MANUAL' ? null : r.end,
           clock: r.mode === 'MANUAL' ? null : r.clock,
@@ -95,7 +96,8 @@ async function submit() {
 
 <template>
   <div>
-    <PageHead title="申请补录 · 加班" desc="漏记的加班可以在这里提交，管理员审批通过后自动入账。凭证为必填项：打卡截图或领导知情的聊天记录。">
+    <PageHead title="申请补录 · 加班">
+      <template #title-extra><InfoTooltip content="漏记的加班可以在这里提交，管理员审批通过后自动入账。凭证为必填项：打卡截图或领导知情的聊天记录。" :max-width="320" /></template>
       <template #actions><button class="btn" @click="$router.push('/my-applications')">查看我的申请</button></template>
     </PageHead>
 
@@ -116,15 +118,15 @@ async function submit() {
               <input v-model="r.date" class="input" type="date" @change="onDate(r)" />
             </div>
             <div class="form-item">
-              <label class="form-label"><span class="req">*</span>模式<Tip text="1. 加班转休：正常工作日和法定节假日加班转调休；\n2. 其他转休：非加班转休，如项目奖励、领导特批等除加班外的转休时长。" :width="280" /></label>
-              <select v-model="r.mode" class="select" @change="r.start = ''; r.end = ''; r.clock = ''; r.convertedHours = ''; r.calc = null">
+              <label class="form-label"><span class="req">*</span>模式<InfoTooltip content="1. 加班转休：正常工作日和法定节假日加班转调休；\n2. 其他转休：非加班转休，如项目奖励、领导特批等除加班外的转休时长。" :max-width="280" /></label>
+              <select v-model="r.mode" class="select" @change="r.start = ''; r.end = ''; r.clock = ''; r.convertedHours = ''; r.calc = null; if (r.mode === 'MANUAL') r.calcMode = ''">
                 <option value="">请选择模式</option>
                 <option value="OVERTIME">加班转休</option>
                 <option value="MANUAL">其他转休（手工填时长）</option>
               </select>
             </div>
-            <div class="form-item">
-              <label class="form-label"><span class="req">*</span>计算模式<Tip text="自动：扣除 12:30-14:00、18:00-18:30 休息时段；\n标准：按区间总时长计算，不扣除，备注必填。" :width="240" /></label>
+            <div v-if="r.mode === 'OVERTIME'" class="form-item">
+              <label class="form-label"><span class="req">*</span>计算模式<InfoTooltip content="自动：扣除 12:30-14:00、18:00-18:30 休息时段；\n标准：按区间总时长计算，不扣除，备注必填。" :max-width="240" /></label>
               <select v-model="r.calcMode" class="select" @change="recalc(r)">
                 <option value="">请选择计算模式</option>
                 <option value="AUTO">自动（扣除休息时段）</option>
@@ -137,11 +139,11 @@ async function submit() {
             </div>
             <template v-if="r.mode === 'OVERTIME'">
               <div class="form-item">
-                <label class="form-label"><span class="req">*</span>开始时间<Tip text="工作日/补班日：18:30-次日 02:00 可填（09:00-18:00 为上班时段）；休息日/节假日：全天可填（02:00-08:00 除外）" :width="300" /></label>
+                <label class="form-label"><span class="req">*</span>开始时间<InfoTooltip content="工作日/补班日：18:30-次日 02:00 可填（09:00-18:00 为上班时段）；休息日/节假日：全天可填（02:00-08:00 除外）" :max-width="300" /></label>
                 <TimeField v-model="r.start" @change="recalc(r)" />
               </div>
               <div class="form-item">
-                <label class="form-label"><span class="req">*</span>结束时间<Tip text="跨午夜加班请正常选择次日时间，系统将自动识别并计算。" :width="240" /></label>
+                <label class="form-label"><span class="req">*</span>结束时间<InfoTooltip content="跨午夜加班请正常选择次日时间，系统将自动识别并计算。" :max-width="240" /></label>
                 <TimeField v-model="r.end" @change="recalc(r)" />
               </div>
               <div class="form-item">
@@ -156,13 +158,13 @@ async function submit() {
             </div>
             <div class="form-item" style="grid-column:span 2">
               <label class="form-label">
-                <span v-if="r.calcMode === 'STANDARD'" class="req">*</span>备注
+                <span v-if="r.calcMode === 'STANDARD' || r.mode === 'MANUAL'" class="req">*</span>备注
               </label>
               <textarea v-model="r.remark" class="input note-area" rows="1" maxlength="200"
-                     :placeholder="r.calcMode === 'STANDARD' ? '标准模式必填：说明休息时间未休息' : '说明这次加班做了什么'" />
+                     :placeholder="r.mode === 'MANUAL' ? '其他转休必填：说明事由（如项目奖励、领导特批）' : (r.calcMode === 'STANDARD' ? '标准模式必填：说明休息时间未休息' : '事由，便于日后核对')" />
             </div>
             <div class="form-item" style="grid-column:1 / -1">
-              <label class="form-label"><span class="req">*</span>凭证（本条记录）<Tip text="支持 jpg / png / pdf，单张不超过 15MB；打卡截图或领导知情聊天记录。" :width="240" /></label>
+              <label class="form-label"><span class="req">*</span>凭证（本条记录）<InfoTooltip content="支持 jpg / png / pdf，单张不超过 15MB；打卡截图或领导知情聊天记录。" :max-width="240" /></label>
               <AttachBox v-model="r.attachments" biz-type="APPEAL" :max="3" />
             </div>
           </div>

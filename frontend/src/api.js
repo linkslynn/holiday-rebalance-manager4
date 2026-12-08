@@ -1,3 +1,4 @@
+import { resetTabs } from './store/tabs'
 const BASE = '/api'
 
 export function getToken() {
@@ -42,6 +43,7 @@ export async function request(path, { method = 'GET', body, params, raw } = {}) 
       if (j && j.msg) msg = j.msg
     } catch (e) { /* 忽略解析失败 */ }
     setToken('')
+    resetTabs()   // 401 前清空标签缓存，避免换账号后残留上一个身份的页面
     try { sessionStorage.setItem('tx4.authMsg', msg) } catch (e) {}
     if (!location.hash.includes('/login')) location.hash = '#/login'
     throw new Error(msg)

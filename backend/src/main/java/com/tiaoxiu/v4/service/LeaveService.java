@@ -41,6 +41,13 @@ public class LeaveService {
         }
         if (str(f, "dateFrom") != null) { w.append(" AND l.use_date >= :from "); where.put("from", str(f, "dateFrom")); }
         if (str(f, "dateTo") != null) { w.append(" AND l.use_date <= :to "); where.put("to", str(f, "dateTo")); }
+
+        // 调休时段 / 使用时长 / 来源（我的调休组合查询）
+        if (str(f, "startFrom") != null) { w.append(" AND l.start_time >= :stFrom "); where.put("stFrom", str(f, "startFrom")); }
+        if (str(f, "startTo") != null) { w.append(" AND l.start_time <= :stTo "); where.put("stTo", str(f, "startTo")); }
+        if (str(f, "hoursFrom") != null) { w.append(" AND l.hours >= :hFrom "); where.put("hFrom", str(f, "hoursFrom")); }
+        if (str(f, "hoursTo") != null) { w.append(" AND l.hours <= :hTo "); where.put("hTo", str(f, "hoursTo")); }
+        if (str(f, "origin") != null && !str(f, "origin").isBlank()) { w.append(" AND l.origin = :origin "); where.put("origin", Integer.parseInt(str(f, "origin"))); }
         if (str(f, "dept") != null && !str(f, "dept").isBlank()) { w.append(" AND u.department = :dept "); where.put("dept", str(f, "dept")); }
         if (str(f, "position") != null && !str(f, "position").isBlank()) { w.append(" AND u.position = :pos "); where.put("pos", str(f, "position")); }
         if (str(f, "userId") != null) { w.append(" AND l.user_id = :uid "); where.put("uid", Long.parseLong(str(f, "userId"))); }

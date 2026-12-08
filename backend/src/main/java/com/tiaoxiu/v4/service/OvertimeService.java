@@ -55,6 +55,18 @@ public class OvertimeService {
         }
         if ("true".equals(String.valueOf(f.get("excludeVoid")))) w.append(" AND o.status = 'NORMAL' ");
 
+        // 加班时段 / 打卡时间 / 时长 / 系数 / 折算 / 来源（我的加班组合查询）
+        if (str(f, "startFrom") != null) { w.append(" AND o.start_time >= :stFrom "); where.put("stFrom", str(f, "startFrom")); }
+        if (str(f, "startTo") != null) { w.append(" AND o.start_time <= :stTo "); where.put("stTo", str(f, "startTo")); }
+        if (str(f, "clockFrom") != null) { w.append(" AND o.clock_time >= :ckFrom "); where.put("ckFrom", str(f, "clockFrom")); }
+        if (str(f, "clockTo") != null) { w.append(" AND o.clock_time <= :ckTo "); where.put("ckTo", str(f, "clockTo")); }
+        if (str(f, "hoursFrom") != null) { w.append(" AND o.raw_hours >= :hFrom "); where.put("hFrom", str(f, "hoursFrom")); }
+        if (str(f, "hoursTo") != null) { w.append(" AND o.raw_hours <= :hTo "); where.put("hTo", str(f, "hoursTo")); }
+        if (str(f, "ratio") != null && !str(f, "ratio").isBlank()) { w.append(" AND o.ratio = :ratio "); where.put("ratio", str(f, "ratio")); }
+        if (str(f, "convFrom") != null) { w.append(" AND o.converted_hours >= :cFrom "); where.put("cFrom", str(f, "convFrom")); }
+        if (str(f, "convTo") != null) { w.append(" AND o.converted_hours <= :cTo "); where.put("cTo", str(f, "convTo")); }
+        if (str(f, "origin") != null && !str(f, "origin").isBlank()) { w.append(" AND o.origin = :origin "); where.put("origin", Integer.parseInt(str(f, "origin"))); }
+
         String base = """
             FROM overtime_records o
             JOIN users u ON u.id = o.user_id
@@ -132,10 +144,17 @@ public class OvertimeService {
 
         if (r.mode() == null || r.mode().isBlank())
             throw new BizException("请选择模式（加班转休 / 其他转休）");
-        if (r.calcMode() == null || r.calcMode().isBlank())
-            throw new BizException("请选择计算模式（自动扣除休息 / 标准不扣除）");
         String mode = "MANUAL".equals(r.mode()) ? "MANUAL" : "OVERTIME";
-        String calcMode = RuleService.STANDARD.equalsIgnoreCase(r.calcMode()) ? RuleService.STANDARD : RuleService.AUTO;
+        // 其他转休：手工填时长、不涉及休息时段，无计算模式，但必须说明事由
+        if ("MANUAL".equals(mode) && (r.remark() == null || r.remark().isBlank()))
+            throw new BizException("其他转休请填写备注说明事由（如项目奖励、领导特批）");
+        String calcMode = null;
+        if ("OVERTIME".equals(mode)) {
+            if (r.calcMode() == null || r.calcMode().isBlank())
+                throw new BizException("请选择计算模式（自动扣除休息 / 标准不扣除）");
+            calcMode = RuleService.STANDARD.equalsIgnoreCase(r.calcMode())
+                    ? RuleService.STANDARD : RuleService.AUTO;
+        }
         String dayType = holidays.dayType(d);
         double ratio = holidays.ratio(r.date(), cfg.num("leave.ratio.workday", 0.5), cfg.num("leave.ratio.rest", 1));
 

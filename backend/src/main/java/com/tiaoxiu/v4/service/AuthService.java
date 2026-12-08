@@ -14,18 +14,21 @@ import java.util.*;
 
 @Service
 public class AuthService {
+    private final ConfigService cfg;
     private final Db db;
     private final JwtUtil jwt;
     private final BCryptPasswordEncoder enc;
     private final LogService logs;
     private final PermissionService perms;
 
-    public AuthService(Db db, JwtUtil jwt, BCryptPasswordEncoder enc, LogService logs, PermissionService perms) {
+    public AuthService(Db db, JwtUtil jwt, BCryptPasswordEncoder enc, LogService logs, PermissionService perms, ConfigService cfg) {
         this.db = db;
         this.jwt = jwt;
         this.enc = enc;
         this.logs = logs;
         this.perms = perms;
+    
+        this.cfg = cfg;
     }
 
     @Transactional
@@ -121,8 +124,13 @@ public class AuthService {
 
     /** 密码规则：≥8 位、字母+数字、不含账号名（与原型一致）。 */
     public static List<String> pwdErrors(String pwd, String username) {
+        return pwdErrors(pwd, username, 8);
+    }
+
+    /** 允许调用方传入最小长度（来自系统配置 pwd.min.length）。 */
+    public static List<String> pwdErrors(String pwd, String username, int minLen) {
         List<String> errs = new ArrayList<>();
-        if (pwd == null || pwd.length() < 8) errs.add("长度至少 8 位");
+        if (pwd == null || pwd.length() < minLen) errs.add("长度至少 " + minLen + " 位");
         if (pwd == null || !pwd.matches(".*[A-Za-z].*") || !pwd.matches(".*\\d.*")) errs.add("需同时包含字母与数字");
         if (pwd != null && username != null && pwd.toLowerCase().contains(username.toLowerCase())) errs.add("不得与账号相同");
         return errs;

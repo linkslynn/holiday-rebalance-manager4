@@ -251,7 +251,7 @@ public class ExcelService {
                     Db.num(r, "rawHours"), Db.num(r, "deductedHours"), r.get("ratio"),
                     Db.num(r, "convertedHours"),
                     "MANUAL".equals(Db.str(r, "mode")) ? "其他转休" : "加班转休",
-                    "STANDARD".equals(Db.str(r, "calcMode")) ? "标准" : "自动",
+                    "MANUAL".equals(Db.str(r, "mode")) ? "—" : ("STANDARD".equals(Db.str(r, "calcMode")) ? "标准" : "自动"),
                     "VOID".equals(Db.str(r, "status")) ? "已作废" : "正常",
                     Db.str(r, "remark")});
         }
@@ -269,7 +269,7 @@ public class ExcelService {
                     Db.str(r, "position"), Db.str(r, "useDate"), hhmm(r.get("startTime")),
                     hhmm(r.get("endTime")), Db.num(r, "rawHours"), Db.num(r, "deductedHours"),
                     Db.num(r, "hours"),
-                    "STANDARD".equals(Db.str(r, "calcMode")) ? "标准" : "自动",
+                    "MANUAL".equals(Db.str(r, "mode")) ? "—" : ("STANDARD".equals(Db.str(r, "calcMode")) ? "标准" : "自动"),
                     "VOID".equals(Db.str(r, "status")) ? "已作废" : "正常",
                     Db.str(r, "remark")});
         }

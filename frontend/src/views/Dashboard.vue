@@ -5,24 +5,33 @@ import PageHead from '../components/PageHead.vue'
 import PendingCard from '../components/PendingCard.vue'
 import Battery from '../components/Battery.vue'
 import BarChart from '../components/BarChart.vue'
+import DonutChart from '../components/DonutChart.vue'
 import LineChart from '../components/LineChart.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
-import { state, isManager, fmt } from '../store'
+import { state, isManager, fmt, toast } from '../store'
 
 const router = useRouter()
 const loading = ref(true)
+const refreshing = ref(false)
 const d = ref(null)
 const mine = ref(null)
-const range = ref('year')
+const posRange = ref('year')
+const trendRange = ref('year')
+const labelOf = (v) => ({ year: '本年度', '6m': '近 6 个月', '3m': '近 3 个月' }[v] || '本年度')
+const posRangeLabel = computed(() => labelOf(posRange.value))
+const trendRangeLabel = computed(() => labelOf(trendRange.value))
 const dlg = ref(null)
 
+const posDonut = computed(() => (d.value?.positionDist || []).map(r => ({ name: r.position || '未设置', v: fmt(r.hours) })))
+const POS_COLORS = ['#B5FF58', '#5380DF', '#C7A9FE', '#FB9017', '#34FFDD', '#FB6364', '#8BD450', '#E86FD0']
 const posData = computed(() => {
-  const rows = (d.value?.positionDist || []).slice(0, 8)
-  return rows.map(r => ({
+  const rows = d.value?.positionDist || []
+  return rows.map((r, i) => ({
     label: r.position || '未设置',
     v: fmt(r.hours),
+    color: POS_COLORS[i % POS_COLORS.length],
     detail: (r.members || []).map(m => ({ name: m.name, v: fmt(m.hours) }))
   }))
 })
@@ -44,17 +53,33 @@ const mySeries = computed(() => {
 })
 
 async function load() {
-  loading.value = true
+  // 已有数据时只做局部刷新，避免整页闪白与滚动位置丢失
+  if (d.value || mine.value) refreshing.value = true
+  else loading.value = true
   try {
-    if (isManager.value) d.value = await api.get('/stats/overview', { range: range.value })
-    else mine.value = await api.get('/stats/me', { range: range.value })
+    if (isManager.value) d.value = await api.get('/stats/overview', { range: posRange.value, posRange: posRange.value, trendRange: trendRange.value })
+    else mine.value = await api.get('/stats/me', { range: trendRange.value })
   } finally {
     loading.value = false
+    refreshing.value = false
   }
 }
 onMounted(load)
 
-function openHighWater() { dlg.value = 'water' }
+const staffList = ref([])
+const staffLoading = ref(false)
+async function openAllStaff() {
+  dlg.value = 'staff'
+  staffLoading.value = true
+  try {
+    const r = await api.get('/balance/staff')
+    const rows = Array.isArray(r) ? r : (r?.rows || [])
+    staffList.value = rows.slice().sort((a, b) => Number(b.balance) - Number(a.balance))
+  } catch (e) {
+    toast(e.message || '无权查看全员余额', 'danger')
+    dlg.value = null
+  } finally { staffLoading.value = false }
+}
 function openOt() { dlg.value = 'ot' }
 function openLv() { dlg.value = 'lv' }
 
@@ -66,9 +91,10 @@ const greeting = computed(() => {
 
 <template>
   <div v-if="loading" class="empty"><div class="t1">加载中…</div></div>
+  <div v-else class="page-body" :class="{ 'is-refreshing': refreshing }">
 
   <!-- ============ 管理侧 ============ -->
-  <div v-else-if="isManager && d">
+  <div v-if="isManager && d">
     <PageHead :title="`${greeting}，${state.user?.name}`"
               :desc="`全部门调休总览 · 参与统计 ${d.staffCount} 人 · 数据实时来自台账`">
       <template #actions>
@@ -79,7 +105,7 @@ const greeting = computed(() => {
 
     <div class="stat-grid">
       <Battery style="grid-column:span 2" :earned="d.earned" :used="d.used" :balance="d.balance"
-               title="全体调休余额合计" clickable @click="openHighWater" />
+               title="全体调休余额合计" clickable @click="openAllStaff" />
 
       <div class="stat-card clickable" @click="openOt">
         <div class="stat-label">全体上月加班（折算后）<Icon name="info" :size="14" /></div>
@@ -99,7 +125,7 @@ const greeting = computed(() => {
         <div class="card-head">
           <div class="card-title">岗位加班分布 <span class="card-sub">折算后 · 悬停看成员</span></div>
           <div class="flex gap2">
-            <select v-model="range" class="select" style="width:132px;height:30px" @change="load">
+            <select v-model="posRange" class="select" style="width:132px;height:30px" @change="load">
               <option value="year">本年度</option>
               <option value="6m">近 6 个月</option>
               <option value="3m">近 3 个月</option>
@@ -114,31 +140,29 @@ const greeting = computed(() => {
 
       <div class="card">
         <div class="card-head">
-          <div class="card-title">余额 Top 5 <span class="card-sub">囤假风险</span></div>
-          <button class="icon-btn" title="查看全员" @click="router.push('/all-staff')"><Icon name="arrow" :size="16" /></button>
+          <div class="card-title">岗位余额占比</div>
+          <button class="icon-btn" title="查看统计分析" @click="router.push('/stats')"><Icon name="arrow" :size="16" /></button>
         </div>
-        <div class="card-body tight">
-          <table class="table table-center">
-            <thead><tr><th>姓名</th><th>岗位</th><th>余额</th><th>占累计折算</th></tr></thead>
-            <tbody>
-              <tr v-for="u in d.topBalance" :key="u.id">
-                <td><b>{{ u.name }}</b></td>
-                <td class="sm muted">{{ u.position }}</td>
-                <td class="num"><b class="num-pos">{{ fmt(u.balance) }}</b> h</td>
-                <td class="sm muted">{{ d.earned ? ((u.balance / d.earned) * 100).toFixed(1) : 0 }}%</td>
-              </tr>
-            </tbody>
-          </table>
+        <div class="card-body">
+          <DonutChart v-if="posDonut.length" :data="posDonut" />
+          <div v-else class="empty"><div class="t1">暂无数据</div></div>
         </div>
       </div>
     </div>
 
     <div class="card" style="margin-top:16px">
       <div class="card-head">
-        <div class="card-title">全部门加班与调休趋势 <span class="card-sub">近 12 个月</span></div>
-        <div class="chart-legend" style="padding:0">
-          <span><i style="background:var(--accent)"></i>加班折算</span>
-          <span><i style="background:var(--warn)"></i>调休消耗</span>
+        <div class="card-title">全部门加班与调休趋势 <span class="card-sub">{{ trendRangeLabel }}</span></div>
+        <div class="flex gap2" style="align-items:center">
+          <div class="chart-legend" style="padding:0">
+            <span><i style="background:var(--accent)"></i>加班折算</span>
+            <span><i style="background:var(--warn)"></i>调休消耗</span>
+          </div>
+          <select v-model="trendRange" class="select" style="width:124px;height:30px" @change="load">
+            <option value="year">本年度</option>
+            <option value="6m">近 6 个月</option>
+            <option value="3m">近 3 个月</option>
+          </select>
         </div>
       </div>
       <div class="chart-box"><LineChart :series="trendSeries" :height="300" /></div>
@@ -157,18 +181,32 @@ const greeting = computed(() => {
     </div>
 
     <!-- 高水位弹窗 -->
-    <Modal v-if="dlg === 'water'" title="高水位：余额超过 40 小时" width="wide" hide-foot @close="dlg = null">
-      <table class="table table-center dialog-table">
-        <thead><tr><th>姓名</th><th>部门</th><th>岗位</th><th>累计折算</th><th>已使用</th><th>余额</th></tr></thead>
-        <tbody>
-          <tr v-for="h in d.highWater" :key="h.name">
-            <td><b>{{ h.name }}</b></td><td class="sm">{{ h.department }}</td><td class="sm muted">{{ h.position }}</td>
-            <td class="num">{{ fmt(h.earned) }}</td><td class="num">{{ fmt(h.used) }}</td>
-            <td class="num"><b class="num-pos">{{ fmt(h.balance) }}</b></td>
-          </tr>
-          <tr v-if="!d.highWater.length"><td colspan="6" class="muted">当前没有余额超过 40 小时的员工</td></tr>
-        </tbody>
-      </table>
+    <Modal v-if="dlg === 'staff'" title="全员调休余额" width="wide" hide-foot no-scroll @close="dlg = null">
+      <div class="staff-dialog">
+        <div class="staff-fixed">
+          <div class="flex" style="justify-content:space-between;align-items:center">
+            <div class="sm muted">共 {{ staffList.length }} 人 · 按余额降序 · 余额 = 累计折算 − 已使用</div>
+            <button class="btn" @click="router.push('/all-staff'); dlg = null">查看完整页面</button>
+          </div>
+        </div>
+        <div v-if="staffLoading" class="empty" style="padding:24px"><div class="t1">加载中…</div></div>
+        <div v-else class="staff-scroll">
+          <table class="table table-center dialog-table compact">
+            <thead><tr><th>姓名</th><th>部门</th><th>岗位</th><th>累计折算</th><th>已使用</th><th>余额</th></tr></thead>
+            <tbody>
+              <tr v-for="s in staffList" :key="s.id">
+                <td><b>{{ s.name }}</b></td>
+                <td class="sm">{{ s.department || '—' }}</td>
+                <td class="sm muted">{{ s.position || '—' }}</td>
+                <td class="num">{{ fmt(s.earned) }}</td>
+                <td class="num">{{ fmt(s.used) }}</td>
+                <td class="num"><b :class="Number(s.balance) > 0 ? 'num-pos' : 'num-neg'">{{ fmt(s.balance) }}</b></td>
+              </tr>
+              <tr v-if="!staffList.length"><td colspan="6" class="muted">暂无数据</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
     </Modal>
 
     <!-- 上月加班明细 -->
@@ -245,8 +283,8 @@ const greeting = computed(() => {
           <p class="sm muted">如果某条加班或调休记录与事实不符，可在对应列表点击「举手」提交疑问；如果整段时间没被记录，可直接补录。</p>
           <div class="flex gap2" style="margin-top:12px;flex-wrap:wrap">
             <button class="btn" @click="router.push('/my-overtime')">我的加班</button>
-            <button class="btn" @click="router.push('/appeal-overtime')">补录加班</button>
-            <button class="btn" @click="router.push('/appeal-leave')">补录调休</button>
+            <button class="btn" @click="router.push('/appeal-overtime')">申请补录加班</button>
+            <button class="btn" @click="router.push('/appeal-leave')">申请补录调休</button>
           </div>
         </div>
       </div>
@@ -261,5 +299,6 @@ const greeting = computed(() => {
         </div>
       </div>
     </div>
+  </div>
   </div>
 </template>

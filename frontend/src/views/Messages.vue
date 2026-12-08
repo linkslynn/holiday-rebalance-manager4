@@ -1,10 +1,12 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Modal from '../components/Modal.vue'
 import RichEditor from '../components/RichEditor.vue'
 import MultiPicker from '../components/MultiPicker.vue'
 import AttachBox from '../components/AttachBox.vue'
+import FileAttach from '../components/FileAttach.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
 import { toast, isAdmin } from '../store'
@@ -105,7 +107,8 @@ const EVENT_LABEL = {
 
 <template>
   <div>
-    <PageHead title="消息" desc="审批结果、公告与系统通知都在这里；点击标题展开详情。">
+    <PageHead title="消息">
+      <template #title-extra><InfoTooltip content="审批结果、公告与系统通知都在这里；点击标题展开详情。" :max-width="320" /></template>
       <template #actions>
         <input v-model="kw" class="input" placeholder="搜索标题或内容…" style="width:220px" />
         <button class="btn" @click="readAll">全部已读</button>
@@ -186,8 +189,7 @@ const EVENT_LABEL = {
         <div class="form-tip">发布后按范围推送给对应员工，可查看已读情况。</div>
       </div>
       <div class="form-item">
-        <label class="form-label">配图</label>
-        <AttachBox v-model="imgAtts" biz-type="ANNOUNCEMENT" :max="3" />
+        <FileAttach v-model="imgAtts" :max="5" label="附件文件：" />
       </div>
     </Modal>
   </div>

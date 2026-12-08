@@ -53,6 +53,11 @@ public class JwtFilter extends OncePerRequestFilter {
             if (q != null && !q.isBlank()) auth = "Bearer " + q;
         }
         if (auth == null || !auth.startsWith("Bearer ")) {
+            // 公告正文图片：<img> 标签无法带 Authorization，且公告本身全员可见，允许匿名读取
+            if (auth == null && "GET".equalsIgnoreCase(req.getMethod()) && isAnnouncementImage(req.getRequestURI())) {
+                chain.doFilter(req, res);
+                return;
+            }
             deny(res, "未登录或登录已过期");
             return;
         }
@@ -99,5 +104,21 @@ public class JwtFilter extends OncePerRequestFilter {
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         res.setCharacterEncoding("UTF-8");
         res.getWriter().write(om.writeValueAsString(R.fail(401, msg)));
+    }
+
+    /** 判断请求的是不是公告正文图片（匿名可读）。 */
+    private boolean isAnnouncementImage(String uri) {
+        try {
+            String tail = uri.substring(uri.lastIndexOf('/') + 1);
+            if (!tail.matches("\\d+")) return false;
+            Map<String, Object> r = db.one(
+                "SELECT biz_type AS bizType, mime FROM attachments WHERE id = :id",
+                new MapSqlParameterSource("id", Long.parseLong(tail)));
+            if (r == null) return false;
+            String biz = Db.str(r, "bizType");
+            if (biz == null) biz = Db.str(r, "biz_type");
+            String mime = Db.str(r, "mime");
+            return "ANNOUNCEMENT".equals(biz) && mime != null && mime.startsWith("image/");
+        } catch (Exception e) { return false; }
     }
 }

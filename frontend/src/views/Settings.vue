@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import BanPeriods from '../components/BanPeriods.vue'
 import { api } from '../api'
 import { toast } from '../store'
@@ -18,7 +19,7 @@ async function load() {
 async function saveConfig(c) {
   try {
     await api.put('/configs/' + c.key, { value: c.value })
-    toast('配置已保存，即时生效')
+    toast(`「${c.label || c.key}」已保存并立即生效：新录入与新重算按新规则执行，历史记录不变`)
   } catch (e) { toast(e.message, 'danger') }
 }
 
@@ -31,7 +32,8 @@ onMounted(load)
 
 <template>
   <div>
-    <PageHead title="规则参数" desc="折算系数、起算时长与禁用时段；保存后立即影响新的录入与计算。">
+    <PageHead title="规则参数">
+      <template #title-extra><InfoTooltip content="折算系数、起算时长与禁用时段；保存后立即影响新的录入与计算。" :max-width="320" /></template>
       <template #actions>
         <button class="btn" @click="load">刷新</button>
       </template>

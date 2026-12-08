@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
@@ -40,7 +41,9 @@ function changeSize(s) { size.value = s; page.value = 1; load() }
 
 <template>
   <div>
-    <PageHead title="审计日志" desc="只记「谁改了什么」：业务数据的增删改、作废还原、审批结果。登录登出去「系统日志」看。" />
+    <PageHead title="审计日志">
+      <template #title-extra><InfoTooltip content="只记「谁改了什么」：业务数据的增删改、作废还原、审批结果。登录登出去「系统日志」看。" :max-width="320" /></template>
+    </PageHead>
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">

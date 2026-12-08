@@ -16,9 +16,11 @@ public class StatsController {
 
     @GetMapping("/overview")
     public R overview(@RequestParam(required = false) Integer year,
-                      @RequestParam(required = false) String range) {
+                      @RequestParam(required = false) String range,
+                      @RequestParam(required = false) String posRange,
+                      @RequestParam(required = false) String trendRange) {
         if (!Ctx.get().isManagerSide()) throw new BizException(403, "仅管理侧可查看全部门统计");
-        return R.ok(stats.overview(year, range));
+        return R.ok(stats.overview(year, range, posRange, trendRange));
     }
 
     @GetMapping("/me")

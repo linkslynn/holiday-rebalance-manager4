@@ -1,6 +1,7 @@
 <script setup>
 import { onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
 import { api } from '../api'
@@ -61,7 +62,8 @@ async function withdraw(r) {
 
 <template>
   <div>
-    <PageHead title="我的申请" desc="你提交的补录与记录疑问都汇总在这里；处理结果同时会推送到「消息」。">
+    <PageHead title="我的申请">
+      <template #title-extra><InfoTooltip content="你提交的补录与记录疑问都汇总在这里；处理结果同时会推送到「消息」。" :max-width="320" /></template>
       <template #actions>
         <button class="btn" @click="$router.push('/appeal-overtime')">补录加班</button>
         <button class="btn" @click="$router.push('/appeal-leave')">补录调休</button>

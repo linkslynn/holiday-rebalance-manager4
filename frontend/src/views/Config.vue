@@ -1,6 +1,7 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Icon from '../components/Icon.vue'
 import Modal from '../components/Modal.vue'
 import { api } from '../api'
@@ -254,7 +255,8 @@ onMounted(async () => {
 
 <template>
   <div>
-    <PageHead title="角色与权限" desc="左侧选角色，右侧看该角色的人员与权限；支持新增角色、分配人员、勾选权限。">
+    <PageHead title="角色与权限">
+      <template #title-extra><InfoTooltip content="左侧选角色，右侧看该角色的人员与权限；支持新增角色、分配人员、勾选权限。" :max-width="320" /></template>
       <template #actions>
         <button class="btn btn-primary" @click="openCreateRole"><Icon name="plus" :size="16" />新增角色</button>
       </template>

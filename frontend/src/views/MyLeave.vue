@@ -1,8 +1,10 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import PageHead from '../components/PageHead.vue'
+import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import DisputeModal from '../components/DisputeModal.vue'
 import { api } from '../api'
 import { flashRowAtRetry, hashParam } from '../utils/flash'
@@ -16,7 +18,15 @@ const sum = ref(0)
 const ORIGIN_LABEL = { '-1': '作废', '0': '正常录入', '1': '补录', '2': '导入' }
 function originLabel(o) { return ORIGIN_LABEL[String(o)] || '正常录入' }
 
-const f = ref({ keyword: '', dateFrom: '', dateTo: '', hours: '', origin: '', sort: 'date', order: 'desc' })
+const HOUR_OPTS = ['09:00','09:30','10:00','11:00','12:00','13:00','14:00','14:30','15:00','16:00','17:00','18:00']
+const f = ref({ keyword: '', dateFrom: '', dateTo: '', startFrom: '', startTo: '',
+                hoursBand: '', hoursFrom: '', hoursTo: '', origin: '', sort: 'date', order: 'desc' })
+function applyHoursBand() {
+  const v = f.value.hoursBand
+  if (!v) { f.value.hoursFrom = ''; f.value.hoursTo = '' }
+  else { const [a, b] = v.split('-'); f.value.hoursFrom = a; f.value.hoursTo = b === '99' ? '' : b }
+  page.value = 1; load()
+}
 const dispute = ref(null)
 const voidOpen = ref(false)
 const loading = ref(false)
@@ -86,7 +96,11 @@ async function load() {
 }
 onMounted(load)
 
-function reset() { f.value = { keyword: '', dateFrom: '', dateTo: '' }; page.value = 1; load() }
+function reset() {
+  f.value = { keyword: '', dateFrom: '', dateTo: '', startFrom: '', startTo: '',
+              hoursBand: '', hoursFrom: '', hoursTo: '', origin: '', sort: 'date', order: 'desc' }
+  page.value = 1; load()
+}
 function changePage(p) { page.value = p; load() }
 function changeSize(s) { size.value = s; page.value = 1; load() }
 
@@ -101,21 +115,34 @@ function openDispute(r) {
 
 <template>
   <div>
-    <PageHead title="我的调休" desc="员工视角只看自己的调休使用记录：姓名、调休日期、开始与结束时间、使用时长、备注。">
+    <PageHead title="我的调休">
+      <template #title-extra><InfoTooltip content="员工视角只看自己的调休使用记录：姓名、调休日期、开始与结束时间、使用时长、备注。" :max-width="320" /></template>
       <template #actions>
-        <button class="btn" @click="$router.push('/appeal-leave')">补录调休</button>
+        <button class="btn" @click="$router.push('/appeal-leave')">申请补录调休</button>
       </template>
     </PageHead>
 
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <input v-model="f.dateFrom" class="input" type="date" title="调休开始日期" style="width:150px" @change="page = 1; load()" />
-          <span class="range-dash">至</span>
-          <input v-model="f.dateTo" class="input" type="date" title="调休结束日期" style="width:150px" @change="page = 1; load()" />
-          <input v-model="f.hours" class="input" type="number" min="0" step="0.5"
-                 placeholder="使用时长(h)" title="按使用时长精确筛选" style="width:130px"
-                 @keyup.enter="page = 1; load()" />
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="250px" @change="page = 1; load()" />
+          <div class="q-range">
+            <span class="q-lb">调休时段</span>
+            <select v-model="f.startFrom" class="select q-sel" @change="page = 1; load()">
+              <option value="">起</option><option v-for="t in HOUR_OPTS" :key="'s'+t" :value="t">{{ t }}</option>
+            </select>
+            <span class="q-dash">-</span>
+            <select v-model="f.startTo" class="select q-sel" @change="page = 1; load()">
+              <option value="">止</option><option v-for="t in HOUR_OPTS" :key="'e'+t" :value="t">{{ t }}</option>
+            </select>
+          </div>
+          <select v-model="f.hoursBand" class="select" style="width:130px" @change="applyHoursBand">
+            <option value="">使用时长</option>
+            <option value="0-2">0 - 2 h</option>
+            <option value="2-4">2 - 4 h</option>
+            <option value="4-8">4 - 8 h</option>
+            <option value="8-99">8 h 以上</option>
+          </select>
           <select v-model="f.origin" class="select" title="按来源筛选" style="width:130px" @change="page = 1; load()">
             <option value="">全部来源</option>
             <option value="-1">作废</option>

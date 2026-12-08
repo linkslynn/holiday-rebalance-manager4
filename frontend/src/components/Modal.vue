@@ -8,7 +8,8 @@ const props = defineProps({
   width: { type: String, default: '' },   // '' | wide | xwide | xxwide
   okText: { type: String, default: '确定' },
   okLoading: Boolean,
-  hideFoot: Boolean
+  hideFoot: Boolean,
+  noScroll: Boolean
 })
 const emit = defineEmits(['close', 'ok'])
 
@@ -31,7 +32,7 @@ onBeforeUnmount(() => {
           <div class="dialog-title">{{ title }}</div>
           <button class="icon-btn" title="关闭" @click="emit('close')"><Icon name="close" :size="16" /></button>
         </div>
-        <div class="dialog-body">
+        <div class="dialog-body" :class="{ 'no-scroll': noScroll }">
           <div v-if="desc" class="dialog-desc">{{ desc }}</div>
           <slot />
         </div>
