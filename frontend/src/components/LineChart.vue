@@ -205,11 +205,11 @@ watch(hover, () => nextTick(placeTip))
 .lc-tip {
   position: fixed; z-index: var(--z-float);
   min-width: 152px; padding: 9px 11px;
-  background: rgba(24, 28, 34, .86);
-  border: 1px solid rgba(120, 140, 180, .28);
-  border-radius: 8px;
-  box-shadow: 0 10px 28px rgba(0, 0, 0, .45);
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  background: var(--surface);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r-2, 8px);
+  box-shadow: var(--shadow-pop);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
   font-size: 12px; color: var(--text-2); pointer-events: none;
   transition: left .04s linear, top .04s linear;
 }

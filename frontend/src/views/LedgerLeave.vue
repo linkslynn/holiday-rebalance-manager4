@@ -4,11 +4,13 @@ import PageHead from '../components/PageHead.vue'
 import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
-import TimeField from '../components/TimeField.vue'
+import TimeRangePicker from '../components/TimeRangePicker.vue'
+import StaffSelect from '../components/StaffSelect.vue'
 import ImportModal from '../components/ImportModal.vue'
 import Icon from '../components/Icon.vue'
 import DateRangePicker from '../components/DateRangePicker.vue'
 import { api, download } from '../api'
+import { ruleTips } from '../utils/rules'
 import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { fmt, toast, state, can } from '../store'
 
@@ -236,7 +238,7 @@ async function doRestore() {
   <div>
     <PageHead title="调休台账">
       <template #title-extra>
-        <InfoTooltip content="自动模式扣除午休 12:30-14:00（09:00-18:00 记 7.5 小时）；标准模式按区间总时长计算且备注必填。节假日与周末不可申请（补班日除外），0:00-9:00、18:00-24:00 不可申请，时长 30 分钟一档。" :max-width="360" />
+        <InfoTooltip :content="ruleTips.leaveHeader" :max-width="360" />
       </template>
       <template #actions>
         <button class="btn" :disabled="exporting" @click="doExport">
@@ -254,21 +256,21 @@ async function doRestore() {
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="姓名 / 备注模糊查询" style="width:210px"
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="page = 1; load()"><Icon name="search" :size="16" /></button>
+            <input v-model="f.keyword" class="input" placeholder="姓名 / 备注模糊查询"
                    @keyup.enter="page = 1; load()" />
           </div>
-          <select v-model="f.dept" class="select" style="width:150px" @change="page = 1; load()">
+          <select v-model="f.dept" class="select w-md" @change="page = 1; load()">
             <option value="">全部部门</option>
             <option v-for="d in depts" :key="d" :value="d">{{ d }}</option>
           </select>
-          <select v-model="f.position" class="select" style="width:160px" @change="page = 1; load()">
+          <select v-model="f.position" class="select w-md" @change="page = 1; load()">
             <option value="">全部岗位</option>
             <option v-for="p in positions" :key="p" :value="p">{{ p }}</option>
           </select>
-          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="248px" @change="page = 1; load()" />
-          <select v-model="f.status" class="select" style="width:120px" @change="page = 1; load()">
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="240px" @change="page = 1; load()" />
+          <select v-model="f.status" class="select w-sm" @change="page = 1; load()">
             <option value="ALL">全部状态</option>
             <option value="NORMAL">正常</option>
             <option value="VOID">已作废</option>
@@ -349,22 +351,15 @@ async function doRestore() {
         <div class="entry-grid">
           <div class="form-item">
             <label class="form-label"><span class="req">*</span>员工</label>
-            <select v-model="row.userId" class="select">
-              <option value="">请选择员工</option>
-              <option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}（{{ s.position }}）</option>
-            </select>
+            <StaffSelect v-model="row.userId" />
           </div>
           <div class="form-item">
             <label class="form-label"><span class="req">*</span>调休日期</label>
-            <input v-model="row.date" class="input" type="date" @change="recalc(row)" />
+            <DateRangePicker v-model:start="row.date" single width="100%" @change="recalc(row)" />
           </div>
           <div class="form-item">
-            <label class="form-label"><span class="req">*</span>开始时间</label>
-            <TimeField v-model="row.start" @change="recalc(row)" />
-          </div>
-          <div class="form-item">
-            <label class="form-label"><span class="req">*</span>结束时间</label>
-            <TimeField v-model="row.end" @change="recalc(row)" />
+            <label class="form-label"><span class="req">*</span>调休时段</label>
+            <TimeRangePicker v-model:start="row.start" v-model:end="row.end" @change="recalc(row)" />
           </div>
           <div class="form-item">
             <label class="form-label">计算模式</label>
@@ -377,7 +372,7 @@ async function doRestore() {
             <label class="form-label">使用时长</label>
             <input class="input" :value="row.calc ? fmt(row.calc.hours) + ' h' : '—'" disabled />
           </div>
-          <div class="form-item" style="grid-column:span 2">
+          <div class="form-item grow">
             <label class="form-label">
               <span v-if="row.calcMode === 'STANDARD'" class="req">*</span>备注
             </label>

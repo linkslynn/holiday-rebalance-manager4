@@ -141,7 +141,7 @@ onBeforeUnmount(() => {
   padding: 0 12px;
   /* 注意：sticky 元素自身不能 overflow:hidden，否则吸顶会失效；横向滚动交给内层 */
   overflow: visible;
-  position: sticky; top: 52px; z-index: 1000;
+  position: sticky; top: 52px; z-index: var(--z-tabs);
   background: var(--bg-elev);
   backdrop-filter: blur(10px);
   box-shadow: 0 1px 0 var(--line), 0 6px 16px -12px rgba(0,0,0,.6);

@@ -108,7 +108,7 @@ const style = computed(() => ({
   position: 'fixed',
   left: pos.value.left + 'px',
   top: pos.value.top + 'px',
-  maxWidth: props.maxWidth + 'px',
+  maxWidth: Math.min(props.maxWidth, 280) + 'px',
   zIndex: 'var(--z-float)'
 }))
 </script>
@@ -129,14 +129,17 @@ const style = computed(() => ({
 <style scoped>
 .it-wrap { display: inline-flex; align-items: center; vertical-align: middle; }
 .it-icon {
-  width: 16px; height: 16px; padding: 0;
+  position: relative;
+  width: 17px; height: 17px; padding: 0;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 50%; border: 1px solid var(--line-strong);
   background: var(--surface-3); color: var(--text-3);
   font-size: 10px; font-style: italic; font-weight: 700;
-  cursor: help; flex: 0 0 16px;
+  cursor: help; flex: 0 0 17px;
   transition: color .12s, border-color .12s;
 }
+/* 扩大可悬停区域，但不放大视觉尺寸 */
+.it-icon::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; }
 .it-icon:hover, .it-icon:focus-visible {
   color: var(--accent-text); border-color: var(--accent); outline: none;
 }
@@ -144,11 +147,11 @@ const style = computed(() => ({
 
 <style>
 .it-bubble {
-  padding: 9px 11px;
+  padding: 7px 10px;
   background: var(--surface); color: var(--text-2);
-  border: 1px solid var(--line-strong); border-radius: 8px;
+  border: 1px solid var(--line-strong); border-radius: 7px;
   box-shadow: var(--shadow-pop);
-  font-size: 12px; line-height: 1.65;
+  font-size: 11.5px; line-height: 1.55;
   text-align: left; white-space: pre-line;
   word-break: break-word;
   pointer-events: auto;

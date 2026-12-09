@@ -22,6 +22,7 @@ public class RateLimitInterceptor implements HandlerInterceptor {
     private static final long WINDOW_MS = 60_000L;
 
     private final Map<String, Deque<Long>> buckets = new ConcurrentHashMap<>();
+    private final java.util.concurrent.atomic.AtomicLong count = new java.util.concurrent.atomic.AtomicLong();
 
     @Override
     public boolean preHandle(HttpServletRequest req, HttpServletResponse res, Object handler) {
@@ -38,12 +39,18 @@ public class RateLimitInterceptor implements HandlerInterceptor {
             }
             q.addLast(now);
         }
+        // 每 512 次请求清理一次空桶与过期桶，避免伪造来源导致内存增长
+        if (count.incrementAndGet() % 512 == 0) {
+            buckets.entrySet().removeIf(e -> {
+                Deque<Long> dq = e.getValue();
+                synchronized (dq) { return dq.isEmpty() || now - dq.peekLast() > WINDOW_MS; }
+            });
+        }
         return true;
     }
 
+    /** 只按真实连接地址计数；不信任可伪造的 X-Forwarded-For。 */
     private static String clientIp(HttpServletRequest req) {
-        String h = req.getHeader("X-Forwarded-For");
-        if (h != null && !h.isBlank()) return h.split(",")[0].trim();
         return req.getRemoteAddr();
     }
 }

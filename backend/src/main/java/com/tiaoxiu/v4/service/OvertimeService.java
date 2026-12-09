@@ -37,6 +37,11 @@ public class OvertimeService {
 
     // ---------------- 查询 ----------------
     public PageData<Map<String, Object>> query(Map<String, Object> f, int page, int size, Long forceUserId) {
+        return query(f, page, size, forceUserId, true);
+    }
+
+    private PageData<Map<String, Object>> query(Map<String, Object> f, int page, int size, Long forceUserId,
+                                                boolean capSize) {
         Map<String, Object> where = new HashMap<>();
         StringBuilder w = new StringBuilder(" WHERE 1=1 ");
         if (forceUserId != null) { w.append(" AND o.user_id = :forceUid "); where.put("forceUid", forceUserId); }
@@ -73,16 +78,18 @@ public class OvertimeService {
             LEFT JOIN users op ON op.id = o.created_by
             """ + w;
         MapSqlParameterSource p = new MapSqlParameterSource(where);
-        return db.page("SELECT COUNT(*) " + base,
+        String listSql =
                 """
                 SELECT o.id, o.biz_no, o.user_id, u.name, u.username, u.department, u.position,
-                       o.overtime_date, o.day_type, o.holiday_name, o.start_time, o.end_time, o.cross_day,
-                       o.clock_time, o.raw_hours, o.deducted_hours, o.ratio, o.converted_hours,
+                       o.overtime_date, o.day_type, o.holiday_name,
+                       CAST(o.start_time AS CHAR) AS start_time, CAST(o.end_time AS CHAR) AS end_time, o.cross_day,
+                       CAST(o.clock_time AS CHAR) AS clock_time, o.raw_hours, o.deducted_hours, o.ratio, o.converted_hours,
                        o.mode, o.calc_mode, o.source, o.origin, o.appeal_id AS appealId, o.dispute_id AS disputeId, o.status,
                        o.remark, o.void_reason, o.created_at, o.updated_at,
                        op.name AS operator
-                """ + base + " ORDER BY " + orderBy(f, "o", "u") + ", o.id DESC",
-                p, page, size);
+                """ + base + " ORDER BY " + orderBy(f, "o", "u") + ", o.id DESC";
+        return capSize ? db.page("SELECT COUNT(*) " + base, listSql, p, page, size)
+                : db.pageUnbounded("SELECT COUNT(*) " + base, listSql, p, page, size);
     }
 
     /** 排序白名单：字段名不拼进 SQL，只做映射，避免注入。 */
@@ -110,10 +117,18 @@ public class OvertimeService {
 
     public Map<String, Object> get(long id) {
         Map<String, Object> r = db.one("""
-            SELECT o.*, u.name, u.department, u.position FROM overtime_records o
-            JOIN users u ON u.id = o.user_id WHERE o.id = :id
+            SELECT o.id, o.biz_no, o.user_id, u.name, u.department, u.position,
+                   o.overtime_date, o.day_type, o.holiday_name, o.cross_day,
+                   CAST(o.start_time AS CHAR) AS start_time, CAST(o.end_time AS CHAR) AS end_time,
+                   CAST(o.clock_time AS CHAR) AS clock_time,
+                   o.raw_hours, o.deducted_hours, o.ratio, o.converted_hours,
+                   o.mode, o.calc_mode, o.source, o.origin, o.appeal_id, o.dispute_id, o.status, o.remark,
+                   o.void_at, o.void_by, o.void_reason, o.restored_at, o.restored_by, o.restore_reason,
+                   o.created_by, o.created_at, o.updated_at
+            FROM overtime_records o JOIN users u ON u.id = o.user_id WHERE o.id = :id
             """, new MapSqlParameterSource("id", id));
         if (r == null) throw new BizException("加班记录不存在");
+        r.put("attachments", attachments.list("OVERTIME", id));
         return r;
     }
 
@@ -121,7 +136,7 @@ public class OvertimeService {
     public List<Map<String, Object>> exportRows(Map<String, Object> f) {
         Map<String, Object> q = new HashMap<>(f);
         q.remove("page"); q.remove("size");
-        return query(q, 1, 100000, Ctx.get().isManagerSide() ? null : Ctx.get().id()).rows();
+        return query(q, 1, 100000, Ctx.get().isManagerSide() ? null : Ctx.get().id(), false).rows();
     }
 
     // ---------------- 写入 ----------------
@@ -387,7 +402,9 @@ public class OvertimeService {
 
     private Map<String, Object> rowSnapshot(long id) {
         Map<String, Object> r = db.one("""
-            SELECT user_id, overtime_date, day_type, start_time, end_time, clock_time,
+            SELECT user_id, overtime_date, day_type,
+                   CAST(start_time AS CHAR) AS start_time, CAST(end_time AS CHAR) AS end_time,
+                   CAST(clock_time AS CHAR) AS clock_time,
                    raw_hours, deducted_hours, ratio, converted_hours, mode, calc_mode, status, remark
             FROM overtime_records WHERE id = :id
             """, new MapSqlParameterSource("id", id));

@@ -108,6 +108,8 @@ public class DisputeService {
             WHERE d.id = :id
             """, new MapSqlParameterSource("id", id));
         if (r == null) throw new BizException("疑问不存在");
+        if (!Ctx.get().isManagerSide() && !Ctx.get().id().equals(Db.lng(r, "userId")))
+            throw new BizException(403, "无权查看该疑问");
         r.put("proposed", parse(Db.str(r, "proposed")));
         r.put("attachments", attachments.list("DISPUTE", id));
         return r;

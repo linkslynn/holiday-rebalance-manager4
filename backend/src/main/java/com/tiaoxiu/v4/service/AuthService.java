@@ -31,7 +31,10 @@ public class AuthService {
         this.cfg = cfg;
     }
 
-    @Transactional
+    /**
+     * 登录不做整体事务：失败计数与失败日志必须在抛出“密码错误”后仍然落库，
+     * 否则 @Transactional 会随异常回滚，导致锁定策略完全失效。
+     */
     public Map<String, Object> login(String username, String password) {
         if (username == null || username.isBlank() || password == null || password.isBlank())
             throw new BizException("请输入账号与密码");
@@ -144,7 +147,7 @@ public class AuthService {
         if (u == null) throw new BizException("账号不存在");
         if (!enc.matches(oldPwd, Db.str(u, "password"))) throw new BizException("当前密码不正确");
         if (!Objects.equals(newPwd, confirm)) throw new BizException("两次输入的新密码不一致");
-        List<String> errs = pwdErrors(newPwd, Db.str(u, "username"));
+        List<String> errs = pwdErrors(newPwd, Db.str(u, "username"), (int) cfg.num("pwd.min.length", 8));
         if (!errs.isEmpty()) throw new BizException("新密码不符合规则：" + String.join("、", errs));
         if (enc.matches(newPwd, Db.str(u, "password"))) throw new BizException("新密码不能与当前密码相同");
 

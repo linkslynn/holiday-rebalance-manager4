@@ -4,6 +4,7 @@ import PageHead from '../components/PageHead.vue'
 import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import { api } from '../api'
 
 const rows = ref([])
@@ -38,17 +39,16 @@ function changeSize(s) { size.value = s; page.value = 1; load() }
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="账号 / 姓名 / IP" style="width:190px" @keyup.enter="page = 1; load()" />
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="page = 1; load()"><Icon name="search" :size="16" /></button>
+            <input v-model="f.keyword" class="input" placeholder="账号 / 姓名 / IP" @keyup.enter="page = 1; load()" />
           </div>
-          <select v-model="f.event" class="select" style="width:150px" @change="page = 1; load()">
+          <select v-model="f.event" class="select w-md" @change="page = 1; load()">
             <option value="">全部事件</option>
             <option v-for="(v, k) in EVENT_LABEL" :key="k" :value="k">{{ v }}</option>
           </select>
-          <input v-model="f.from" class="input" type="date" style="width:148px" @change="page = 1; load()" />
-          <span class="range-dash">至</span>
-          <input v-model="f.to" class="input" type="date" style="width:148px" @change="page = 1; load()" />
+          <DateRangePicker v-model:start="f.from" v-model:end="f.to" width="240px"
+                           @change="page = 1; load()" />
           <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
         </div>
       </div>

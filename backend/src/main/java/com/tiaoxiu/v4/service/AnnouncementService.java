@@ -42,14 +42,31 @@ public class AnnouncementService {
     }
 
     public PageData<Map<String, Object>> list(int page, int size) {
-        Ctx.requireAdmin();
-        return db.page("SELECT COUNT(*) FROM announcements",
+        MapSqlParameterSource p = new MapSqlParameterSource();
+        StringBuilder w = new StringBuilder(" WHERE 1=1 ");
+        if (!Ctx.get().isManagerSide()) {
+            // 员工只看：全体公告 + 与自己角色/岗位/账号相关的定向公告
+            StringBuilder vis = new StringBuilder(" AND (a.scope_type = 'ALL'");
+            int i = 0;
+            for (String role : Ctx.get().roles()) {
+                vis.append(" OR (a.scope_type = 'ROLE' AND JSON_CONTAINS(a.scope_json, JSON_QUOTE(:r").append(i).append(")))");
+                p.addValue("r" + i, role);
+                i++;
+            }
+            vis.append(" OR (a.scope_type = 'POSITION' AND JSON_CONTAINS(a.scope_json, JSON_QUOTE(:pos)))");
+            p.addValue("pos", Ctx.get().position() == null ? "" : Ctx.get().position());
+            vis.append(" OR (a.scope_type = 'USER' AND JSON_CONTAINS(a.scope_json, JSON_QUOTE(:uid)))");
+            p.addValue("uid", String.valueOf(Ctx.get().id()));
+            vis.append(")");
+            w.append(vis);
+        }
+        String from = " FROM announcements a JOIN users u ON u.id = a.sender_id " + w;
+        return db.page("SELECT COUNT(*) " + from,
                 """
                 SELECT a.id, a.title, a.scope_type, a.scope_json, a.created_at, u.name AS author,
                        (SELECT COUNT(*) FROM announcement_reads r WHERE r.announcement_id = a.id) AS read_count
-                FROM announcements a JOIN users u ON u.id = a.sender_id
-                ORDER BY a.created_at DESC
-                """, null, page, size);
+                """ + from + " ORDER BY a.created_at DESC",
+                p, page, size);
     }
 
     public Map<String, Object> detail(long id) {

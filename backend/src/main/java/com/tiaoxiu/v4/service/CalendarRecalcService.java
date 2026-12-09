@@ -18,12 +18,15 @@ public class CalendarRecalcService {
     private final HolidayService holidays;
     private final RuleService rule;
     private final ConfigService cfg;
+    private final BalanceService balance;
 
-    public CalendarRecalcService(Db db, HolidayService holidays, RuleService rule, ConfigService cfg) {
+    public CalendarRecalcService(Db db, HolidayService holidays, RuleService rule, ConfigService cfg,
+                                 BalanceService balance) {
         this.db = db;
         this.holidays = holidays;
         this.rule = rule;
         this.cfg = cfg;
+        this.balance = balance;
     }
 
     private double round(double v) { return Math.round(v * 100) / 100.0; }
@@ -31,7 +34,7 @@ public class CalendarRecalcService {
     /** 变更前预检：告诉管理员会影响多少条记录、余额怎么变。 */
     public Map<String, Object> preview(LocalDate date, String newType) {
         List<Map<String, Object>> recs = db.list("""
-            SELECT id, user_id, start_time, end_time, calc_mode, day_type, ratio, converted_hours, status
+            SELECT id, user_id, CAST(start_time AS CHAR) AS start_time, CAST(end_time AS CHAR) AS end_time, calc_mode, day_type, ratio, converted_hours, status
             FROM overtime_records WHERE overtime_date = :d
             """, new MapSqlParameterSource("d", date));
 
@@ -93,12 +96,13 @@ public class CalendarRecalcService {
         double ratio = ("WORKDAY".equals(type) || "MAKEUP".equals(type)) ? workdayRatio : restRatio;
 
         List<Map<String, Object>> recs = db.list("""
-            SELECT id, start_time, end_time, calc_mode, converted_hours
+            SELECT id, CAST(start_time AS CHAR) AS start_time, CAST(end_time AS CHAR) AS end_time, calc_mode, converted_hours
             FROM overtime_records WHERE overtime_date = :d AND status = 'NORMAL'
             """, new MapSqlParameterSource("d", date));
 
         int updated = 0;
         double deltaTotal = 0;
+        Map<Long, Double> userDelta = new LinkedHashMap<>();
         for (Map<String, Object> r : recs) {
             long id = Db.lng(r, "id");
             String mode = Db.str(r, "calcMode");
@@ -124,9 +128,23 @@ public class CalendarRecalcService {
                  WHERE ref_type = 'OT' AND ref_id = :id
                 """, new MapSqlParameterSource("amt", converted).addValue("id", id));
             if (Math.abs(converted - old) > 0.001) {
-                deltaTotal += converted - old;
+                double delta = converted - old;
+                deltaTotal += delta;
                 updated++;
+                long uid = -1;
+                // 该记录属于谁：用于补一条“重算校正”流水，保证最新流水与实时余额一致
+                Map<String, Object> owner = db.one("SELECT user_id AS uid FROM overtime_records WHERE id = :id",
+                        new MapSqlParameterSource("id", id));
+                if (owner != null) {
+                    uid = Db.lng(owner, "uid");
+                    userDelta.merge(uid, delta, Double::sum);
+                }
             }
+        }
+
+        for (Map.Entry<Long, Double> e : userDelta.entrySet()) {
+            if (Math.abs(e.getValue()) > 0.001)
+                balance.append(e.getKey(), "ADJUST", round(e.getValue()), "OT", "CAL", null, "日历重算校正");
         }
 
         Map<String, Object> m = new LinkedHashMap<>();

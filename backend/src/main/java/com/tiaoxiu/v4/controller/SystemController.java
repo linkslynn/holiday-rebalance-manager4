@@ -45,8 +45,11 @@ public class SystemController {
     @PutMapping("/configs/{key}")
     public R updateConfig(@PathVariable String key, @RequestBody Map<String, String> b) {
         Ctx.requireAdmin();
-        cfg.update(key, b.get("value"), Ctx.get().id());
-        logs.audit("系统配置", "UPDATE", key, null, Map.of("value", b.get("value")));
+        String before = cfg.get(key, null);
+        String after = cfg.update(key, b.get("value"), Ctx.get().id());
+        logs.audit("系统配置", "UPDATE", key,
+                before == null ? null : Map.of("value", before),
+                Map.of("value", after));
         return R.ok();
     }
 

@@ -106,21 +106,21 @@ function sortIcon(field) {
 
     <div class="card">
       <div class="card-body tight">
-        <div class="filter-row" style="flex-wrap:wrap;gap:10px">
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="kw" class="input" placeholder="按姓名模糊搜索" style="width:190px"
+        <div class="filter-row" style="flex-wrap:wrap">
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="load"><Icon name="search" :size="16" /></button>
+            <input v-model="kw" class="input" placeholder="按姓名模糊搜索"
                    @keyup.enter="load" />
           </div>
-          <select v-model="dept" class="select" style="width:150px" @change="load">
+          <select v-model="dept" class="select w-md" @change="load">
             <option value="">全部部门</option>
             <option v-for="d in state.meta.departments" :key="d" :value="d">{{ d }}</option>
           </select>
-          <select v-model="position" class="select" style="width:170px" @change="load">
+          <select v-model="position" class="select w-md" @change="load">
             <option value="">全部岗位</option>
             <option v-for="p in state.meta.positions" :key="p" :value="p">{{ p }}</option>
           </select>
-          <DateRangePicker v-model:start="from" v-model:end="to" width="260px" @change="load" />
+          <DateRangePicker v-model:start="from" v-model:end="to" width="240px" @change="load" />
           <button class="btn btn-primary" @click="load">查询</button>
           <button class="btn" @click="reset"><Icon name="refresh" :size="14" />重置</button>
           <span class="sm muted" style="margin-left:auto">

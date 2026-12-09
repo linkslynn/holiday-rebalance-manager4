@@ -10,7 +10,10 @@ import org.springframework.web.multipart.MultipartFile;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.*;
@@ -22,7 +25,7 @@ public class AttachmentService {
 
     /** 公告附件：常见办公/图片/压缩包/音视频/文本，单文件 ≤15MB */
     private static final Set<String> DOC_EXT = Set.of(
-            "jpg","jpeg","png","gif","webp","bmp","svg","pdf",
+            "jpg","jpeg","png","gif","webp","bmp","pdf",
             "doc","docx","xls","xlsx","ppt","pptx","txt","csv","md","json","xml",
             "zip","rar","7z","tar","gz",
             "mp4","mov","avi","mkv","mp3","wav","m4a","amr");
@@ -34,11 +37,15 @@ public class AttachmentService {
     private final Db db;
     private final ConfigService cfg;
     private final Path root;
+    /** 票据签名密钥：复用 JWT 密钥（部署时已要求替换），避免再引入一套密钥配置。 */
+    private final byte[] ticketKey;
 
-    public AttachmentService(Db db, ConfigService cfg, @Value("${app.storage.attachments}") String dir) {
+    public AttachmentService(Db db, ConfigService cfg, @Value("${app.storage.attachments}") String dir,
+                             @Value("${app.jwt.secret}") String jwtSecret) {
         this.db = db;
         this.cfg = cfg;
         this.root = Paths.get(dir);
+        this.ticketKey = jwtSecret.getBytes(StandardCharsets.UTF_8);
         try { Files.createDirectories(root); } catch (IOException e) { throw new IllegalStateException(e); }
     }
 
@@ -97,10 +104,17 @@ public class AttachmentService {
 
     public void bind(String bizType, long bizId, List<Long> ids) {
         if (ids == null || ids.isEmpty()) return;
+        long uid = Ctx.get().id();
+        List<Long> distinct = ids.stream().distinct().toList();
+        long mine = db.count("SELECT COUNT(*) FROM attachments WHERE id IN (:ids) AND uploader_id = :uid",
+                new MapSqlParameterSource("ids", distinct).addValue("uid", uid));
+        if (mine != distinct.size())
+            throw new BizException(403, "存在不属于当前账号的附件，无法提交");
         db.update("""
             UPDATE attachments SET biz_type = :bt, biz_id = :bid
-            WHERE id IN (:ids) AND (biz_id IS NULL OR biz_id = :bid)
-            """, new MapSqlParameterSource("bt", bizType).addValue("bid", bizId).addValue("ids", ids));
+            WHERE id IN (:ids) AND uploader_id = :uid AND (biz_id IS NULL OR biz_id = :bid)
+            """, new MapSqlParameterSource("bt", bizType).addValue("bid", bizId)
+                .addValue("ids", distinct).addValue("uid", uid));
     }
 
     public List<Map<String, Object>> list(String bizType, long bizId) {
@@ -121,27 +135,37 @@ public class AttachmentService {
         if (!ok) throw new com.tiaoxiu.v4.common.BizException(403, "无权访问该附件");
     }
 
-    /** 生成短时访问票据：HMAC(附件id|过期时间)，避免把 JWT 放在 URL 里。 */
-    public String ticket(long id) {
+    /** 生成短时访问票据：HMAC-SHA256(附件id|过期时间|用户id)，票据与用户绑定。 */
+    public String ticket(long id, long uid) {
         long exp = System.currentTimeMillis() / 1000 + 120;   // 120 秒有效
-        String raw = id + "|" + exp;
-        String sig = Integer.toHexString(raw.concat(signKey()).hashCode());
-        return exp + "." + sig;
+        return exp + "." + sign(id + "|" + exp + "|" + uid);
     }
 
-    public void checkTicket(long id, String ticket) {
-        if (ticket == null || !ticket.contains(".")) throw new BizException("附件访问票据无效，请刷新页面重试");
+    public void checkTicket(long id, long uid, String ticket) {
+        if (ticket == null || !ticket.contains(".")) throw new BizException(400, "附件访问票据无效，请刷新页面重试");
         String[] parts = ticket.split("\\.");
         long exp;
-        try { exp = Long.parseLong(parts[0]); } catch (Exception e) { throw new BizException("附件访问票据无效"); }
-        if (exp < System.currentTimeMillis() / 1000) throw new BizException("附件访问票据已过期，请刷新页面");
-        String expect = Integer.toHexString((id + "|" + exp).concat(signKey()).hashCode());
-        if (!expect.equals(parts[1])) throw new BizException("附件访问票据校验失败");
+        try { exp = Long.parseLong(parts[0]); } catch (Exception e) { throw new BizException(400, "附件访问票据无效"); }
+        long now = System.currentTimeMillis() / 1000;
+        if (exp < now) throw new BizException(400, "附件访问票据已过期，请刷新页面");
+        if (exp - now > 300) throw new BizException(400, "附件访问票据无效");   // 最长 5 分钟
+        String expect = sign(id + "|" + exp + "|" + uid);
+        if (!java.security.MessageDigest.isEqual(expect.getBytes(StandardCharsets.UTF_8),
+                parts[1].getBytes(StandardCharsets.UTF_8)))
+            throw new BizException(403, "附件访问票据校验失败");
     }
 
-    /** 票据签名盐值：固定值即可，票据本身只用于短时下载，不承担长鉴权职责。 */
-    private String signKey() {
-        return "tiaoxiu-v4|attachment|ticket";
+    private String sign(String raw) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA256");
+            mac.init(new SecretKeySpec(ticketKey, "HmacSHA256"));
+            byte[] out = mac.doFinal(raw.getBytes(StandardCharsets.UTF_8));
+            StringBuilder sb = new StringBuilder(out.length * 2);
+            for (byte b : out) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Exception e) {
+            throw new BizException(500, "票据签名失败");
+        }
     }
 
     /** 文件头（magic number）校验：防止改扩展名伪装 */
@@ -170,7 +194,8 @@ public class AttachmentService {
         String mime = Db.str(r, "mime");
         String biz = Db.str(r, "bizType");
         if (biz == null) biz = Db.str(r, "biz_type");
-        return "ANNOUNCEMENT".equals(biz) && mime != null && mime.startsWith("image/");
+        return "ANNOUNCEMENT".equals(biz) && mime != null
+                && mime.startsWith("image/") && !mime.toLowerCase().contains("svg");
     }
 
     public Map<String, Object> meta(long id) {

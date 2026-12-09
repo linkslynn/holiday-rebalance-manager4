@@ -37,6 +37,7 @@ public class JwtFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
+        if ("OPTIONS".equalsIgnoreCase(req.getMethod())) return true;   // CORS 预检不带令牌
         String uri = req.getRequestURI();
         return !uri.startsWith("/api")
                 || uri.startsWith("/api/auth/login")

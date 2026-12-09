@@ -132,5 +132,5 @@ function cx(i) { return PAD_L + step.value * i + step.value / 2 }
 <style>
 .bc-wrap { position: relative; }
 .bc-tools { display: flex; align-items: center; justify-content: flex-end; gap: 10px; padding: 0 2px 6px; }
-.bc-wrap .chart-tip { pointer-events: none; z-index: 90; transition: none; }
+.bc-wrap .chart-tip { pointer-events: none; z-index: var(--z-float); transition: none; }
 </style>

@@ -5,6 +5,7 @@ import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Modal from '../components/Modal.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import { api } from '../api'
 
 const rows = ref([])
@@ -47,21 +48,20 @@ function changeSize(s) { size.value = s; page.value = 1; load() }
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="操作人 / 对象" style="width:190px" @keyup.enter="page = 1; load()" />
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="page = 1; load()"><Icon name="search" :size="16" /></button>
+            <input v-model="f.keyword" class="input" placeholder="操作人 / 对象" @keyup.enter="page = 1; load()" />
           </div>
-          <select v-model="f.module" class="select" style="width:160px" @change="page = 1; load()">
+          <select v-model="f.module" class="select w-md" @change="page = 1; load()">
             <option value="">全部模块</option>
             <option v-for="m in modules" :key="m" :value="m">{{ m }}</option>
           </select>
-          <select v-model="f.action" class="select" style="width:130px" @change="page = 1; load()">
+          <select v-model="f.action" class="select w-sm" @change="page = 1; load()">
             <option value="">全部动作</option>
             <option v-for="(v, k) in ACTION_LABEL" :key="k" :value="k">{{ v }}</option>
           </select>
-          <input v-model="f.from" class="input" type="date" style="width:148px" @change="page = 1; load()" />
-          <span class="range-dash">至</span>
-          <input v-model="f.to" class="input" type="date" style="width:148px" @change="page = 1; load()" />
+          <DateRangePicker v-model:start="f.from" v-model:end="f.to" width="240px"
+                           @change="page = 1; load()" />
           <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
         </div>
       </div>

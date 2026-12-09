@@ -76,6 +76,8 @@ public class UserAdminService {
         String name = trim(req.get("name"));
         String email = trim(req.get("email"));
         if (username == null) throw new BizException("请填写账号");
+        if (!username.matches("^[A-Za-z0-9_]{3,32}$"))
+            throw new BizException("账号只能包含字母、数字、下划线，长度 3-32 位");
         if (name == null) throw new BizException("请填写姓名");
         if (email != null && !email.matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")) throw new BizException("邮箱格式不正确");
         if (db.count("SELECT COUNT(*) FROM users WHERE username = :u", new MapSqlParameterSource("u", username)) > 0)

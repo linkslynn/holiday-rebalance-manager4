@@ -29,7 +29,7 @@ const pages = [
 const routes = [
   { path: '/login', component: () => import('../views/Login.vue'), meta: { public: true, bare: true, title: '登录' } },
   { path: '/change-password', component: () => import('../views/ChangePassword.vue'), meta: { bare: true, title: '修改密码' } },
-  { path: '/', component: MainLayout, children: pages },
+  { path: '/', component: MainLayout, children: [...pages, { path: '', redirect: '/dashboard' }] },
   { path: '/:pathMatch(.*)*', redirect: '/dashboard' }
 ]
 

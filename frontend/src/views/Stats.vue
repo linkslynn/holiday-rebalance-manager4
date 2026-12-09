@@ -26,7 +26,7 @@ const posDonut = computed(() => (d.value?.positionDist || []).map(r => ({ name: 
     <PageHead title="统计分析">
       <template #title-extra><InfoTooltip content="余额占比 = 可用余额 / 累计折算；消耗占比 = 已使用 / 累计折算，口径与首页电量一致。" :max-width="320" /></template>
       <template #actions>
-        <select v-model="range" class="select" style="width:150px" @change="load">
+        <select v-model="range" class="select w-md" @change="load">
           <option value="year">本年度</option>
           <option value="6m">近 6 个月</option>
           <option value="3m">近 3 个月</option>

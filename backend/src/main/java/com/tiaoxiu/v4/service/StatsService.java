@@ -118,7 +118,7 @@ public class StatsService {
     /** 全部门近 12 个月趋势：加班折算 vs 调休消耗。 */
     public List<Map<String, Object>> monthlyTrend(int months) {
         List<Map<String, Object>> ot = db.list("""
-            SELECT DATE_FORMAT(overtime_date, '%Y-%m') ym, SUM(converted_hours) v
+            SELECT DATE_FORMAT(overtime_date, '%Y-%m') ym, SUM(converted_hours) v, SUM(raw_hours) raw
             FROM overtime_records WHERE status = 'NORMAL'
             GROUP BY ym ORDER BY ym
             """, null);
@@ -127,8 +127,8 @@ public class StatsService {
             FROM leave_records WHERE status = 'NORMAL'
             GROUP BY ym ORDER BY ym
             """, null);
-        Map<String, Double> om = new HashMap<>(), lm = new HashMap<>();
-        ot.forEach(r -> om.put(Db.str(r, "ym"), Db.num(r, "v")));
+        Map<String, Double> om = new HashMap<>(), lm = new HashMap<>(), rm = new HashMap<>();
+        ot.forEach(r -> { om.put(Db.str(r, "ym"), Db.num(r, "v")); rm.put(Db.str(r, "ym"), Db.num(r, "raw")); });
         lv.forEach(r -> lm.put(Db.str(r, "ym"), Db.num(r, "v")));
 
         YearMonth now = YearMonth.now();
@@ -138,6 +138,7 @@ public class StatsService {
             String key = ym.toString();
             out.add(Map.of("month", key, "label", ym.getMonthValue() + "月",
                     "ot", BalanceService.round(om.getOrDefault(key, 0.0)),
+                    "raw", BalanceService.round(rm.getOrDefault(key, 0.0)),
                     "lv", BalanceService.round(lm.getOrDefault(key, 0.0))));
         }
         return out;
@@ -210,15 +211,15 @@ public class StatsService {
         double bal = ((Number) t.get("balance")).doubleValue();
 
         List<Map<String, Object>> ot = db.list("""
-            SELECT DATE_FORMAT(overtime_date, '%Y-%m') ym, SUM(converted_hours) v
+            SELECT DATE_FORMAT(overtime_date, '%Y-%m') ym, SUM(converted_hours) v, SUM(raw_hours) raw
             FROM overtime_records WHERE user_id = :uid AND status = 'NORMAL' GROUP BY ym
             """, new MapSqlParameterSource("uid", uid));
         List<Map<String, Object>> lv = db.list("""
             SELECT DATE_FORMAT(use_date, '%Y-%m') ym, SUM(hours) v
             FROM leave_records WHERE user_id = :uid AND status = 'NORMAL' GROUP BY ym
             """, new MapSqlParameterSource("uid", uid));
-        Map<String, Double> om = new HashMap<>(), lm = new HashMap<>();
-        ot.forEach(r -> om.put(Db.str(r, "ym"), Db.num(r, "v")));
+        Map<String, Double> om = new HashMap<>(), lm = new HashMap<>(), rm = new HashMap<>();
+        ot.forEach(r -> { om.put(Db.str(r, "ym"), Db.num(r, "v")); rm.put(Db.str(r, "ym"), Db.num(r, "raw")); });
         lv.forEach(r -> lm.put(Db.str(r, "ym"), Db.num(r, "v")));
 
         int months = "3m".equals(range) ? 3 : "6m".equals(range) ? 6 : 12;
@@ -229,6 +230,7 @@ public class StatsService {
             String key = ym.toString();
             trend.add(Map.of("month", key, "label", ym.getMonthValue() + "月",
                     "ot", BalanceService.round(om.getOrDefault(key, 0.0)),
+                    "raw", BalanceService.round(rm.getOrDefault(key, 0.0)),
                     "lv", BalanceService.round(lm.getOrDefault(key, 0.0))));
         }
 

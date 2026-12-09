@@ -1,5 +1,7 @@
 package com.tiaoxiu.v4.controller;
 
+import com.tiaoxiu.v4.common.BizException;
+import com.tiaoxiu.v4.common.Ctx;
 import com.tiaoxiu.v4.common.R;
 import com.tiaoxiu.v4.service.AttachmentService;
 import org.springframework.core.io.FileSystemResource;
@@ -29,9 +31,10 @@ public class AttachmentController {
     /** 生成短时票据：前端拿 url 预览，不再把 JWT 拼进地址栏。 */
     @GetMapping("/{id}/ticket")
     public R ticket(@PathVariable long id) {
-        service.assertVisible(id, com.tiaoxiu.v4.common.Ctx.get());
-        return R.ok(java.util.Map.of("ticket", service.ticket(id),
-                "url", "/api/attachments/" + id + "?ticket=" + service.ticket(id),
+        service.assertVisible(id, Ctx.get());
+        String ticket = service.ticket(id, Ctx.get().id());
+        return R.ok(java.util.Map.of("ticket", ticket,
+                "url", "/api/attachments/" + id + "?ticket=" + ticket,
                 "expiresIn", 120));
     }
 
@@ -40,8 +43,13 @@ public class AttachmentController {
                                                        @RequestParam(defaultValue = "0") int download,
                                                        jakarta.servlet.http.HttpServletRequest request) {
         String ticket = request.getParameter("ticket");
-        if (ticket != null && !ticket.isBlank()) service.checkTicket(id, ticket);
-        else if (!service.isPublicImage(id)) service.assertVisible(id, com.tiaoxiu.v4.common.Ctx.get());
+        if (ticket != null && !ticket.isBlank()) {
+            Ctx.User me = Ctx.getOrNull();
+            if (me == null) throw new BizException(401, "请先登录");
+            service.checkTicket(id, me.id(), ticket);
+        } else if (!service.isPublicImage(id)) {
+            service.assertVisible(id, Ctx.get());
+        }
         var meta = service.meta(id);
         Path p = service.pathOf(id);
         String name = String.valueOf(meta.get("fileName"));
@@ -49,7 +57,8 @@ public class AttachmentController {
         String mime = String.valueOf(meta.get("mime"));
         return ResponseEntity.ok()
                 .header(HttpHeaders.CONTENT_DISPOSITION,
-                        (download == 1 || !(mime.startsWith("image/") || "application/pdf".equals(mime))
+                        (download == 1 || !(("application/pdf".equals(mime))
+                                || (mime.startsWith("image/") && !mime.toLowerCase().contains("svg")))
                                 ? "attachment" : "inline") + "; filename*=UTF-8''" + encoded)
                 .header(HttpHeaders.CACHE_CONTROL, "no-store, no-cache, must-revalidate")
                 .contentType(MediaType.parseMediaType(mime == null ? "application/octet-stream" : mime))

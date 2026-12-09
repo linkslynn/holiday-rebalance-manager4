@@ -147,7 +147,7 @@ function timeText(r) {
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="200px" @change="page = 1; load()" />
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="240px" @change="page = 1; load()" />
           <div class="q-range">
             <span class="q-lb">加班时段</span>
             <select v-model="f.startFrom" class="select q-sel" @change="page = 1; load()">
@@ -158,7 +158,7 @@ function timeText(r) {
               <option value="">止</option><option v-for="t in HOUR_OPTS" :key="'e'+t" :value="t">{{ t }}</option>
             </select>
           </div>
-          <select v-model="f.clockBand" class="select" style="width:120px" @change="applyClockBand">
+          <select v-model="f.clockBand" class="select w-sm" @change="applyClockBand">
             <option value="">打卡时间</option>
             <option value="20">20:00 前</option>
             <option value="21">21:00 前</option>
@@ -166,24 +166,24 @@ function timeText(r) {
             <option value="23">23:00 前</option>
             <option value="99">23:00 后</option>
           </select>
-          <select v-model="f.hoursBand" class="select" style="width:118px" @change="applyHoursBand">
+          <select v-model="f.hoursBand" class="select w-sm" @change="applyHoursBand">
             <option value="">加班时长</option>
             <option value="0-2">0 - 2 h</option>
             <option value="2-4">2 - 4 h</option>
             <option value="4-8">4 - 8 h</option>
             <option value="8-99">8 h 以上</option>
           </select>
-          <select v-model="f.ratio" class="select" style="width:100px" @change="page = 1; load()">
+          <select v-model="f.ratio" class="select w-sm" @change="page = 1; load()">
             <option value="">折算系数</option><option value="0.5">0.5</option><option value="1">1.0</option>
           </select>
-          <select v-model="f.convBand" class="select" style="width:118px" @change="applyConvBand">
+          <select v-model="f.convBand" class="select w-sm" @change="applyConvBand">
             <option value="">折算时长</option>
             <option value="0-1">0 - 1 h</option>
             <option value="1-3">1 - 3 h</option>
             <option value="3-6">3 - 6 h</option>
             <option value="6-99">6 h 以上</option>
           </select>
-          <select v-model="f.origin" class="select" style="width:105px" @change="page = 1; load()">
+          <select v-model="f.origin" class="select w-sm" @change="page = 1; load()">
             <option value="">全部来源</option><option value="2">导入</option><option value="1">补录</option><option value="0">正常</option>
           </select>
           <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>

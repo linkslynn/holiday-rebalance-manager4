@@ -287,10 +287,7 @@ img, svg { max-width: 100%; }
 .dialog-body { padding-bottom: 4px; }
 .dialog textarea.input { resize: vertical; min-height: 84px; line-height: 1.6; }
 
-/* 录入表单统一栅格：管理员台账与员工补录同一版式 */
-.entry-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 14px; }
-@media (max-width: 1200px) { .entry-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .entry-grid { grid-template-columns: 1fr; } }
+/* 录入表单栅格统一由 proto.css 的 .entry-grid（12 列）提供 */
 
 /* 排序箭头：默认隐藏，hover 才出现；已排序列常显方向 */
 .sort-ind { opacity: 0 !important; transition: opacity .12s; }

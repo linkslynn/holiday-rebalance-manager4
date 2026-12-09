@@ -4,6 +4,7 @@ import PageHead from '../components/PageHead.vue'
 import InfoTooltip from '../components/InfoTooltip.vue'
 import Pager from '../components/Pager.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
 import { api } from '../api'
 import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { toast, STATUS_LABEL, STATUS_TAG } from '../store'
@@ -77,24 +78,23 @@ async function withdraw(r) {
           <button class="btn" :class="{ 'btn-primary': tab === 'dispute' }" @click="switchTab('dispute')">记录疑问</button>
         </div>
         <div class="flex gap2" style="margin-left:auto;flex-wrap:wrap">
-          <select v-if="tab === 'appeal'" v-model="f.kind" class="select" style="width:140px" @change="page = 1; load()">
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="page = 1; load()"><Icon name="search" :size="16" /></button>
+            <input v-model="f.keyword" class="input" placeholder="姓名 / 单号（可选）"
+                   @keyup.enter="page = 1; load()" />
+          </div>
+          <select v-if="tab === 'appeal'" v-model="f.kind" class="select w-sm" @change="page = 1; load()">
             <option value="">全部类型</option>
             <option value="OT">加班转调休</option>
             <option value="LV">调休使用</option>
           </select>
-          <select v-model="f.status" class="select" style="width:130px" @change="page = 1; load()">
+          <select v-model="f.status" class="select w-sm" @change="page = 1; load()">
             <option value="">全部状态</option>
             <option value="PENDING">审批中</option>
             <option value="ENDED">已结束</option>
           </select>
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.dateFrom" class="input" type="date" title="开始日期" style="width:150px" @change="page = 1; load()" />
-            <span class="sm muted">至</span>
-            <input v-model="f.dateTo" class="input" type="date" title="结束日期" style="width:150px" @change="page = 1; load()" />
-            <input v-model="f.keyword" class="input" placeholder="姓名 / 单号（可选）" style="width:150px"
-                   @keyup.enter="page = 1; load()" />
-          </div>
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="240px"
+                           @change="page = 1; load()" />
         </div>
       </div>
 

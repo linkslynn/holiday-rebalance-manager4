@@ -95,20 +95,20 @@ async function resetPwd() {
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="姓名 / 账号 / 邮箱" style="width:200px"
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="page = 1; load()"><Icon name="search" :size="16" /></button>
+            <input v-model="f.keyword" class="input" placeholder="姓名 / 账号 / 邮箱"
                    @keyup.enter="page = 1; load()" />
           </div>
-          <select v-model="f.dept" class="select" style="width:160px" @change="page = 1; load()">
+          <select v-model="f.dept" class="select w-md" @change="page = 1; load()">
             <option value="">全部部门</option>
             <option v-for="d in state.meta.departments" :key="d" :value="d">{{ d }}</option>
           </select>
-          <select v-model="f.position" class="select" style="width:180px" @change="page = 1; load()">
+          <select v-model="f.position" class="select w-md" @change="page = 1; load()">
             <option value="">全部岗位</option>
             <option v-for="p in state.meta.positions" :key="p" :value="p">{{ p }}</option>
           </select>
-          <select v-model="f.status" class="select" style="width:130px" @change="page = 1; load()">
+          <select v-model="f.status" class="select w-sm" @change="page = 1; load()">
             <option value="ALL">全部状态</option>
             <option value="ACTIVE">启用</option>
             <option value="DISABLED">禁用</option>

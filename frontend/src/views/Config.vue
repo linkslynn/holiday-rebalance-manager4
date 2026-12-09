@@ -288,9 +288,9 @@ onMounted(async () => {
           <div class="card-head">
             <div class="card-title">用户列表 <span class="card-sub">{{ curRole?.name }} · 共 {{ userTotal }} 人</span></div>
             <div class="flex gap2">
-              <input v-model="userKw" class="input" placeholder="请输入用户名" style="width:180px" @keyup.enter="loadUsers" />
-              <button class="btn btn-sm" @click="loadUsers">查询</button>
-              <button class="btn btn-sm btn-primary" @click="openAssign">分配用户</button>
+              <input v-model="userKw" class="input w-md" placeholder="请输入用户名" @keyup.enter="loadUsers" />
+              <button class="btn" @click="loadUsers">查询</button>
+              <button class="btn btn-primary" @click="openAssign">分配用户</button>
             </div>
           </div>
           <div class="card-body" style="padding-top:0">
@@ -312,7 +312,7 @@ onMounted(async () => {
         <div class="card" style="margin-top:14px">
           <div class="card-head">
             <div class="card-title">权限列表 <span class="card-sub">{{ curRole?.name }}</span></div>
-            <button class="btn btn-sm btn-primary" @click="openPerm">分配权限</button>
+            <button class="btn btn-primary" @click="openPerm">分配权限</button>
           </div>
           <div class="card-body" style="padding-top:0">
             <table class="table">
@@ -355,15 +355,15 @@ onMounted(async () => {
 
     <Modal v-if="assignOpen" title="分配用户" width="wide" @close="assignOpen = false">
       <div class="batch-bar">
-        <select v-model="batchDept" class="select" style="width:170px">
+        <select v-model="batchDept" class="select w-md">
           <option value="">全部部门</option>
           <option v-for="d in deptOptions" :key="d" :value="d">{{ d }}</option>
         </select>
-        <select v-model="batchPos" class="select" style="width:170px">
+        <select v-model="batchPos" class="select w-md">
           <option value="">全部岗位</option>
           <option v-for="p in posOptions" :key="p" :value="p">{{ p }}</option>
         </select>
-        <button class="btn btn-sm btn-primary" @click="batchAdd">一键加入</button>
+        <button class="btn btn-primary" @click="batchAdd">一键加入</button>
         <span class="sm muted">按部门/岗位批量加入该角色</span>
       </div>
 

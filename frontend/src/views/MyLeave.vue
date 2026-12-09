@@ -125,7 +125,7 @@ function openDispute(r) {
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="250px" @change="page = 1; load()" />
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="240px" @change="page = 1; load()" />
           <div class="q-range">
             <span class="q-lb">调休时段</span>
             <select v-model="f.startFrom" class="select q-sel" @change="page = 1; load()">
@@ -136,26 +136,26 @@ function openDispute(r) {
               <option value="">止</option><option v-for="t in HOUR_OPTS" :key="'e'+t" :value="t">{{ t }}</option>
             </select>
           </div>
-          <select v-model="f.hoursBand" class="select" style="width:130px" @change="applyHoursBand">
+          <select v-model="f.hoursBand" class="select w-sm" @change="applyHoursBand">
             <option value="">使用时长</option>
             <option value="0-2">0 - 2 h</option>
             <option value="2-4">2 - 4 h</option>
             <option value="4-8">4 - 8 h</option>
             <option value="8-99">8 h 以上</option>
           </select>
-          <select v-model="f.origin" class="select" title="按来源筛选" style="width:130px" @change="page = 1; load()">
+          <select v-model="f.origin" class="select w-sm" title="按来源筛选" @change="page = 1; load()">
             <option value="">全部来源</option>
             <option value="-1">作废</option>
             <option value="0">正常录入</option>
             <option value="1">补录</option>
             <option value="2">导入</option>
           </select>
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="搜索备注" style="width:180px"
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="page = 1; load()"><Icon name="search" :size="16" /></button>
+            <input v-model="f.keyword" class="input" placeholder="搜索备注"
                    @keyup.enter="page = 1; load()" />
           </div>
-          <button class="btn-reset" style="height:34px" @click="reset"><Icon name="refresh" :size="14" />重置</button>
+          <button class="btn-reset" @click="reset"><Icon name="refresh" :size="14" />重置</button>
           <div style="margin-left:auto" class="sm muted">
             共 {{ total }} 条 · 本页合计 <b class="num-neg">{{ fmt(sum) }}</b> h
           </div>

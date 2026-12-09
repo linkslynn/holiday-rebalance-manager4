@@ -109,6 +109,26 @@ export async function refreshPending() {
 export async function boot() {
   if (state.booted) return
   state.booted = true
+  // 地址栏直接输入根地址（/ 或 /#/）视为全新访问：清登录态并回登录页
+  const h = location.hash
+  if (!h || h === '#' || h === '#/') {
+    setToken('')
+    state.user = null
+    state.roles = []
+    state.perms = {}
+    try { sessionStorage.removeItem('tx4.tabs.v1') } catch (e) { /* ignore */ }
+    location.replace(location.pathname + location.search + '#/login')
+    return
+  }
+  // F5 整页刷新：视为重启，统一回到首页，不保留之前的页面与标签
+  try {
+    const nav = performance.getEntriesByType && performance.getEntriesByType('navigation')[0]
+    if (nav && nav.type === 'reload' && h && h !== '#/login' && h !== '#/dashboard') {
+      try { sessionStorage.removeItem('tx4.tabs.v1') } catch (e) { /* ignore */ }
+      location.replace(location.pathname + location.search + '#/dashboard')
+      // 不 return：继续完成登录态与规则加载，新页面直接可用
+    }
+  } catch (e) { /* ignore */ }
   state.theme = applyThemeName(state.theme)
   startThemeWatcher()
   if (!getToken()) return

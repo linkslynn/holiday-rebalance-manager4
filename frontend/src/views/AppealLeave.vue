@@ -3,8 +3,10 @@ import { computed, ref, watch } from 'vue'
 import PageHead from '../components/PageHead.vue'
 import InfoTooltip from '../components/InfoTooltip.vue'
 import AttachBox from '../components/AttachBox.vue'
-import TimeField from '../components/TimeField.vue'
+import TimeRangePicker from '../components/TimeRangePicker.vue'
 import Icon from '../components/Icon.vue'
+import DateRangePicker from '../components/DateRangePicker.vue'
+import { ruleTips } from '../utils/rules'
 import { api } from '../api'
 import { state, fmt, toast } from '../store'
 
@@ -75,7 +77,7 @@ async function submit() {
 <template>
   <div>
     <PageHead title="申请补录 · 调休">
-      <template #title-extra><InfoTooltip content="漏记的调休使用可以在这里提交。调休时段 0:00-9:00、12:30-14:00、18:00-24:00 不可申请，时长 30 分钟一跳。" :max-width="320" /></template>
+      <template #title-extra><InfoTooltip :content="ruleTips.leaveHeader" :max-width="320" /></template>
       <template #actions><button class="btn" @click="$router.push('/my-applications')">查看我的申请</button></template>
     </PageHead>
 
@@ -93,15 +95,11 @@ async function submit() {
             </div>
             <div class="form-item">
               <label class="form-label"><span class="req">*</span>调休日期</label>
-              <input v-model="r.date" class="input" type="date" @change="recalc(r)" />
+              <DateRangePicker v-model:start="r.date" single width="100%" @change="recalc(r)" />
             </div>
             <div class="form-item">
-              <label class="form-label"><span class="req">*</span>开始时间</label>
-              <TimeField v-model="r.start" @change="recalc(r)" />
-            </div>
-            <div class="form-item">
-              <label class="form-label"><span class="req">*</span>结束时间</label>
-              <TimeField v-model="r.end" @change="recalc(r)" />
+              <label class="form-label"><span class="req">*</span>调休时段</label>
+              <TimeRangePicker v-model:start="r.start" v-model:end="r.end" @change="recalc(r)" />
             </div>
             <div class="form-item">
               <label class="form-label">计算模式</label>
@@ -114,7 +112,7 @@ async function submit() {
               <label class="form-label">使用时长</label>
               <input class="input" :value="r.calc ? fmt(r.calc.hours) + ' h' : '—'" disabled />
             </div>
-            <div class="form-item" style="grid-column:span 2">
+            <div class="form-item grow">
               <label class="form-label">
                 <span v-if="r.calcMode === 'STANDARD'" class="req">*</span>备注
               </label>

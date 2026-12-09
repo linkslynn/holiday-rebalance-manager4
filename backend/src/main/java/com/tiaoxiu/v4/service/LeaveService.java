@@ -31,6 +31,11 @@ public class LeaveService {
     public static final int MAX_BATCH = 10;
 
     public PageData<Map<String, Object>> query(Map<String, Object> f, int page, int size, Long forceUserId) {
+        return query(f, page, size, forceUserId, true);
+    }
+
+    private PageData<Map<String, Object>> query(Map<String, Object> f, int page, int size, Long forceUserId,
+                                                boolean capSize) {
         Map<String, Object> where = new HashMap<>();
         StringBuilder w = new StringBuilder(" WHERE 1=1 ");
         if (forceUserId != null) { w.append(" AND l.user_id = :forceUid "); where.put("forceUid", forceUserId); }
@@ -67,14 +72,16 @@ public class LeaveService {
             JOIN users u ON u.id = l.user_id
             LEFT JOIN users op ON op.id = l.created_by
             """ + w;
-        return db.page("SELECT COUNT(*) " + base,
+        String listSql =
                 """
                 SELECT l.id, l.biz_no, l.user_id, u.name, u.username, u.department, u.position,
-                       l.use_date, l.start_time, l.end_time, l.hours, l.raw_hours, l.deducted_hours,
+                       l.use_date, CAST(l.start_time AS CHAR) AS start_time, CAST(l.end_time AS CHAR) AS end_time,
+                       l.hours, l.raw_hours, l.deducted_hours,
                        l.calc_mode, l.status, l.remark,
                        l.source, l.origin, l.appeal_id AS appealId, l.dispute_id AS disputeId, l.void_reason, l.created_at, op.name AS operator
-                """ + base + " ORDER BY " + orderBy(f, "l", "u") + ", l.id DESC",
-                new MapSqlParameterSource(where), page, size);
+                """ + base + " ORDER BY " + orderBy(f, "l", "u") + ", l.id DESC";
+        return capSize ? db.page("SELECT COUNT(*) " + base, listSql, new MapSqlParameterSource(where), page, size)
+                : db.pageUnbounded("SELECT COUNT(*) " + base, listSql, new MapSqlParameterSource(where), page, size);
     }
 
     /** 排序白名单（字段白名单映射，杜绝 SQL 注入）。 */
@@ -102,8 +109,12 @@ public class LeaveService {
 
     public Map<String, Object> get(long id) {
         Map<String, Object> r = db.one("""
-            SELECT l.*, u.name, u.department, u.position FROM leave_records l
-            JOIN users u ON u.id = l.user_id WHERE l.id = :id
+            SELECT l.id, l.biz_no, l.user_id, u.name, u.department, u.position, l.use_date,
+                   CAST(l.start_time AS CHAR) AS start_time, CAST(l.end_time AS CHAR) AS end_time,
+                   l.hours, l.raw_hours, l.deducted_hours, l.calc_mode, l.status, l.remark,
+                   l.source, l.origin, l.appeal_id, l.dispute_id, l.void_at, l.void_by, l.void_reason,
+                   l.restored_at, l.restored_by, l.restore_reason, l.created_by, l.created_at, l.updated_at
+            FROM leave_records l JOIN users u ON u.id = l.user_id WHERE l.id = :id
             """, new MapSqlParameterSource("id", id));
         if (r == null) throw new BizException("调休记录不存在");
         return r;
@@ -170,7 +181,7 @@ public class LeaveService {
     public List<Map<String, Object>> exportRows(Map<String, Object> f) {
         Map<String, Object> q = new HashMap<>(f);
         q.remove("page"); q.remove("size");
-        return query(q, 1, 100000, Ctx.get().isManagerSide() ? null : Ctx.get().id()).rows();
+        return query(q, 1, 100000, Ctx.get().isManagerSide() ? null : Ctx.get().id(), false).rows();
     }
 
     @Transactional
@@ -258,8 +269,9 @@ public class LeaveService {
 
     private Map<String, Object> rowSnapshot(long id) {
         return db.one("""
-            SELECT user_id, use_date, start_time, end_time, hours, raw_hours, deducted_hours, calc_mode,
-                   status, remark FROM leave_records WHERE id = :id
+            SELECT user_id, use_date, CAST(start_time AS CHAR) AS start_time, CAST(end_time AS CHAR) AS end_time,
+                   hours, raw_hours, deducted_hours, calc_mode, status, remark
+            FROM leave_records WHERE id = :id
             """, new MapSqlParameterSource("id", id));
     }
 

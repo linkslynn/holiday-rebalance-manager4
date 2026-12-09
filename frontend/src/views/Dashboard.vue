@@ -40,7 +40,8 @@ const trendSeries = computed(() => {
   const rows = d.value?.monthly || []
   return [
     { name: '加班折算', color: 'var(--accent)', data: rows.map(r => ({ label: r.label, v: r.ot })) },
-    { name: '调休消耗', color: 'var(--warn)', data: rows.map(r => ({ label: r.label, v: r.lv })) }
+    { name: '调休消耗', color: 'var(--warn)', data: rows.map(r => ({ label: r.label, v: r.lv })) },
+    { name: '加班时长', color: '#5380DF', data: rows.map(r => ({ label: r.label, v: r.raw })) }
   ]
 })
 
@@ -48,7 +49,8 @@ const mySeries = computed(() => {
   const rows = mine.value?.trend || []
   return [
     { name: '加班折算', color: 'var(--accent)', data: rows.map(r => ({ label: r.label, v: r.ot })) },
-    { name: '调休消耗', color: 'var(--warn)', data: rows.map(r => ({ label: r.label, v: r.lv })) }
+    { name: '调休消耗', color: 'var(--warn)', data: rows.map(r => ({ label: r.label, v: r.lv })) },
+    { name: '加班时长', color: '#5380DF', data: rows.map(r => ({ label: r.label, v: r.raw })) }
   ]
 })
 
@@ -125,7 +127,7 @@ const greeting = computed(() => {
         <div class="card-head">
           <div class="card-title">岗位加班分布 <span class="card-sub">折算后 · 悬停看成员</span></div>
           <div class="flex gap2">
-            <select v-model="posRange" class="select" style="width:132px;height:30px" @change="load">
+            <select v-model="posRange" class="select w-sm" @change="load">
               <option value="year">本年度</option>
               <option value="6m">近 6 个月</option>
               <option value="3m">近 3 个月</option>
@@ -157,8 +159,9 @@ const greeting = computed(() => {
           <div class="chart-legend" style="padding:0">
             <span><i style="background:var(--accent)"></i>加班折算</span>
             <span><i style="background:var(--warn)"></i>调休消耗</span>
+            <span><i style="background:#5380DF"></i>加班时长</span>
           </div>
-          <select v-model="trendRange" class="select" style="width:124px;height:30px" @change="load">
+          <select v-model="trendRange" class="select w-sm" @change="load">
             <option value="year">本年度</option>
             <option value="6m">近 6 个月</option>
             <option value="3m">近 3 个月</option>
@@ -267,7 +270,12 @@ const greeting = computed(() => {
     <div class="card" style="margin-top:16px">
       <div class="card-head">
         <div class="card-title">我的加班与调休趋势</div>
-        <select v-model="range" class="select" style="width:132px;height:30px" @change="load">
+        <div class="chart-legend">
+          <span><i style="background:var(--accent)"></i>加班折算</span>
+          <span><i style="background:var(--warn)"></i>调休消耗</span>
+          <span><i style="background:#5380DF"></i>加班时长</span>
+        </div>
+        <select v-model="trendRange" class="select w-sm" @change="load">
           <option value="year">近 12 个月</option>
           <option value="6m">近 6 个月</option>
           <option value="3m">近 3 个月</option>

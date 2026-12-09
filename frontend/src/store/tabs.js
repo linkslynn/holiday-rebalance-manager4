@@ -25,22 +25,12 @@ function persist() {
   } catch (e) { /* 隐私模式可能禁用 sessionStorage */ }
 }
 
-/** 首次加载时恢复；无记录则只放首页 */
+/** 整页刷新视为重启：只保留首页，不再从 sessionStorage 恢复旧标签。 */
 export function restoreTabs() {
-  try {
-    const raw = sessionStorage.getItem(STORAGE_KEY)
-    if (raw) {
-      const data = JSON.parse(raw)
-      if (Array.isArray(data.list) && data.list.length) {
-        tabsState.list = data.list.filter(t => t && t.path)
-        tabsState.active = data.active || tabsState.list[0].path
-        return
-      }
-    }
-  } catch (e) { /* 数据损坏则忽略，走默认 */ }
   tabsState.list = [{ path: HOME_PATH, title: HOME_TITLE }]
   tabsState.active = HOME_PATH
-  persist()
+  tabsState.versions = {}
+  try { sessionStorage.removeItem(STORAGE_KEY) } catch (e) { /* ignore */ }
 }
 
 export function isHome(path) {
@@ -49,7 +39,7 @@ export function isHome(path) {
 
 /** 打开（或激活）标签；已存在则只切激活，不重复添加 */
 export function openTab(path, title) {
-  if (!path) return
+  if (!path || path === '/' || path === '/login') return
   const found = tabsState.list.find(t => t.path === path)
   if (!found) {
     // 超过上限时，从最左侧可关闭的标签开始淘汰

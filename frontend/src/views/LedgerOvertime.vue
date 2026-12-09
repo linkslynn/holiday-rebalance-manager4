@@ -6,10 +6,13 @@ import Modal from '../components/Modal.vue'
 import ImportModal from '../components/ImportModal.vue'
 import AttachBox from '../components/AttachBox.vue'
 import TimeField from '../components/TimeField.vue'
+import TimeRangePicker from '../components/TimeRangePicker.vue'
+import StaffSelect from '../components/StaffSelect.vue'
 import InfoTooltip from '../components/InfoTooltip.vue'
 import Icon from '../components/Icon.vue'
 import DateRangePicker from '../components/DateRangePicker.vue'
 import { api, download } from '../api'
+import { ruleTips } from '../utils/rules'
 import { flashRowAtRetry, hashParam } from '../utils/flash'
 import { fmt, toast, state, DAY_LABEL, can } from '../store'
 
@@ -175,16 +178,26 @@ function openCreate() {
   entryOpen.value = true
 }
 
-function openEdit(r) {
+async function openEdit(r) {
   editId.value = r.id
-  items.value = [{
-    userId: r.userId, date: r.overtimeDate, mode: r.mode, calcMode: r.calcMode || '',
-    attachments: [],
-    start: (r.startTime || '').slice(0, 5), end: (r.endTime || '').slice(0, 5),
-    clock: (r.clockTime || '').slice(0, 5),
-    convertedHours: fmt(r.convertedHours), remark: r.remark || '', calc: null, err: ''
-  }]
   entryOpen.value = true
+  let d = r
+  try { d = await api.get('/overtime/' + r.id) } catch (e) { d = r }
+  const mode = ['OVERTIME', 'MANUAL'].includes(d.mode) ? d.mode : 'OVERTIME'
+  const calcMode = d.calcMode || (mode === 'MANUAL' ? '' : 'AUTO')
+  const row = {
+    userId: d.userId, date: d.overtimeDate, mode, calcMode,
+    attachments: Array.isArray(d.attachments) ? d.attachments : [],
+    start: (d.startTime || '').slice(0, 5), end: (d.endTime || '').slice(0, 5),
+    clock: (d.clockTime || '').slice(0, 5),
+    convertedHours: fmt(d.convertedHours), dayType: d.dayType || '',
+    remark: d.remark || '', calc: null, err: ''
+  }
+  items.value = [row]
+  if (!row.dayType && row.date) {
+    try { const t = await api.get('/meta/day-type', { date: row.date }); row.dayType = t.dayType } catch (e) { /* ignore */ }
+  }
+  if (mode === 'OVERTIME' && calcMode && row.start && row.end) recalc(row)
 }
 
 function addRow() {
@@ -295,7 +308,7 @@ function timeText(r) {
   <div>
     <PageHead title="加班台账">
       <template #title-extra>
-        <InfoTooltip content="自动模式扣除 12:30-14:00、18:00-18:30 休息时段；标准模式按区间总时长计算且备注必填。工作日满 2 小时、休息日与节假日满 3 小时才计入。" :max-width="360" />
+        <InfoTooltip :content="ruleTips.overtimeHeader" :max-width="360" />
       </template>
       <template #actions>
         <button class="btn" :disabled="exporting" @click="doExport">
@@ -313,21 +326,21 @@ function timeText(r) {
     <div class="card">
       <div class="card-body tight">
         <div class="filter-row">
-          <div class="search-box" style="position:relative">
-            <Icon name="search" :size="16" />
-            <input v-model="f.keyword" class="input" placeholder="姓名 / 备注模糊查询" style="width:210px"
+          <div class="search-box">
+            <button type="button" class="search-go" aria-label="搜索" @click="page = 1; load()"><Icon name="search" :size="16" /></button>
+            <input v-model="f.keyword" class="input" placeholder="姓名 / 备注模糊查询"
                    @keyup.enter="page = 1; load()" />
           </div>
-          <select v-model="f.dept" class="select" style="width:150px" @change="page = 1; load()">
+          <select v-model="f.dept" class="select w-md" @change="page = 1; load()">
             <option value="">全部部门</option>
             <option v-for="d in depts" :key="d" :value="d">{{ d }}</option>
           </select>
-          <select v-model="f.position" class="select" style="width:160px" @change="page = 1; load()">
+          <select v-model="f.position" class="select w-md" @change="page = 1; load()">
             <option value="">全部岗位</option>
             <option v-for="p in positions" :key="p" :value="p">{{ p }}</option>
           </select>
-          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="248px" @change="page = 1; load()" />
-          <select v-model="f.status" class="select" style="width:120px" @change="page = 1; load()">
+          <DateRangePicker v-model:start="f.dateFrom" v-model:end="f.dateTo" width="240px" @change="page = 1; load()" />
+          <select v-model="f.status" class="select w-sm" @change="page = 1; load()">
             <option value="ALL">全部状态</option>
             <option value="NORMAL">正常</option>
             <option value="VOID">已作废</option>
@@ -415,17 +428,14 @@ function timeText(r) {
           <div class="entry-grid">
             <div class="form-item">
               <label class="form-label"><span class="req">*</span>员工</label>
-              <select v-model="row.userId" class="select">
-                <option value="">请选择员工</option>
-                <option v-for="s in staff" :key="s.id" :value="s.id">{{ s.name }}（{{ s.position }}）</option>
-              </select>
+              <StaffSelect v-model="row.userId" />
             </div>
             <div class="form-item">
               <label class="form-label"><span class="req">*</span>日期</label>
-              <input v-model="row.date" class="input" type="date" @change="onDate(row)" />
+              <DateRangePicker v-model:start="row.date" single width="100%" @change="onDate(row)" />
             </div>
             <div class="form-item">
-              <label class="form-label"><span class="req">*</span>模式<InfoTooltip content="1. 加班转休：正常工作日和法定节假日加班转调休；\n2. 其他转休：非加班转休，如项目奖励、领导特批等除加班外的转休时长。" :max-width="280" /></label>
+              <label class="form-label"><span class="req">*</span>模式<InfoTooltip content="1. 加班转休：正常工作日和法定节假日加班转调休；2. 其他转休：非加班转休，如项目奖励、领导特批等除加班外的转休时长。" :max-width="280" /></label>
               <select v-model="row.mode" class="select" @change="row.start = ''; row.end = ''; row.clock = ''; row.convertedHours = ''; row.calc = null; if (row.mode === 'MANUAL') row.calcMode = ''">
                 <option value="">请选择模式</option>
                 <option value="OVERTIME">加班转休</option>
@@ -433,7 +443,7 @@ function timeText(r) {
               </select>
             </div>
             <div v-if="row.mode === 'OVERTIME'" class="form-item">
-              <label class="form-label"><span class="req">*</span>计算模式<InfoTooltip content="自动：扣除 12:30-14:00、18:00-18:30 休息时段；\n标准：按区间总时长计算，不扣除，备注必填。" :max-width="240" /></label>
+              <label class="form-label"><span class="req">*</span>计算模式<InfoTooltip :content="ruleTips.overtimeCalc" :max-width="240" /></label>
               <select v-model="row.calcMode" class="select" @change="recalc(row)">
                 <option value="">请选择计算模式</option>
                 <option value="AUTO">自动（扣除休息时段）</option>
@@ -446,16 +456,12 @@ function timeText(r) {
             </div>
             <template v-if="row.mode === 'OVERTIME'">
               <div class="form-item">
-                <label class="form-label"><span class="req">*</span>开始时间<InfoTooltip content="工作日/补班日：18:30-次日 02:00 可填（09:00-18:00 为上班时段）；休息日/节假日：全天可填（02:00-08:00 除外）" :max-width="300" /></label>
-                <TimeField v-model="row.start" @change="recalc(row)" />
-              </div>
-              <div class="form-item">
-                <label class="form-label"><span class="req">*</span>结束时间<InfoTooltip content="跨午夜加班请正常选择次日时间，系统将自动识别并计算。" :max-width="240" /></label>
-                <TimeField v-model="row.end" @change="recalc(row)" />
+                <label class="form-label"><span class="req">*</span>加班时段<InfoTooltip :content="ruleTips.overtimePeriod" :max-width="300" /></label>
+                <TimeRangePicker v-model:start="row.start" v-model:end="row.end" @change="recalc(row)" />
               </div>
               <div class="form-item">
                 <label class="form-label"><span class="req">*</span>打卡时间</label>
-                <input v-model="row.clock" class="input" type="time" @change="recalc(row)" />
+                <TimeField v-model="row.clock" :step="1" @change="recalc(row)" />
               </div>
             </template>
             <div class="form-item">
@@ -465,7 +471,7 @@ function timeText(r) {
               <input v-if="row.mode === 'MANUAL'" v-model="row.convertedHours" class="input" type="number" min="0.5" step="0.5" />
               <input v-else class="input" :value="row.calc ? fmt(row.calc.converted) + ' h' : '—'" disabled />
             </div>
-            <div class="form-item" style="grid-column:span 2">
+            <div class="form-item full">
               <label class="form-label">
                 <span v-if="row.calcMode === 'STANDARD' || row.mode === 'MANUAL'" class="req">*</span>备注
               </label>
@@ -473,7 +479,7 @@ function timeText(r) {
                      :placeholder="row.mode === 'MANUAL' ? '其他转休必填：说明事由（如项目奖励、领导特批）'
                                     : (row.calcMode === 'STANDARD' ? '标准模式必填：说明休息时间未休息（如：值班期间未休午休）' : '事由，便于日后核对')" />
             </div>
-            <div class="form-item" style="grid-column:1 / -1">
+            <div class="form-item full">
               <label class="form-label">凭证（本条记录）<InfoTooltip content="支持 jpg / png / pdf，单张不超过 15MB；打卡截图或领导知情聊天记录。" :max-width="240" /></label>
               <AttachBox v-model="row.attachments" biz-type="OVERTIME" :max="3" />
             </div>
@@ -519,9 +525,6 @@ function timeText(r) {
 <style>
 .entry-row { border: 1px solid var(--line); border-radius: var(--r-3); padding: 12px 14px; margin-bottom: 12px; background: var(--surface-3); }
 .entry-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
-.entry-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px 14px; }
-@media (max-width: 1200px) { .entry-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 760px) { .entry-grid { grid-template-columns: 1fr; } }
 .note-area { resize: vertical; min-height: 32px; line-height: 1.5; padding: 6px 10px; }
 .ibtn.danger:hover { color: var(--danger); }
 .sortable { cursor: pointer; user-select: none; white-space: nowrap; }

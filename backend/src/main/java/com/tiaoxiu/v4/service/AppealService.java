@@ -96,6 +96,8 @@ public class AppealService {
             WHERE a.id = :id
             """, new MapSqlParameterSource("id", id));
         if (r == null) throw new BizException("申请不存在");
+        if (!Ctx.get().isManagerSide() && !Ctx.get().id().equals(Db.lng(r, "userId")))
+            throw new BizException(403, "无权查看该申请");
         r.put("payload", parse(Db.str(r, "payload")));
         r.put("attachments", attachments.list("APPEAL", id));
         return r;

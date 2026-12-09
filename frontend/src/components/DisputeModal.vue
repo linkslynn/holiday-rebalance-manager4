@@ -2,6 +2,9 @@
 import { computed, ref, watch } from 'vue'
 import Modal from './Modal.vue'
 import AttachBox from './AttachBox.vue'
+import DateRangePicker from './DateRangePicker.vue'
+import TimeField from './TimeField.vue'
+import TimeRangePicker from './TimeRangePicker.vue'
 import { api } from '../api'
 import { toast, DAY_LABEL } from '../store'
 
@@ -106,32 +109,28 @@ async function submit() {
     <div v-if="warnText" class="form-tip" style="color:var(--warn);margin-bottom:10px">{{ warnText }}</div>
 
     <!-- 修正值：按类型只放开对应字段 -->
-    <div class="form-row">
-      <div class="form-item">
+    <div class="entry-grid">
+      <div class="form-item wide">
         <label class="form-label">{{ isLv ? '调休日期' : '加班日期' }}</label>
-        <input v-model="form.date" class="input" type="date" :disabled="!canEditDate" />
+        <DateRangePicker v-model:start="form.date" single :disabled="!canEditDate" width="100%" />
         <div v-if="!canEditDate" class="form-tip">当前疑问类型不可修改日期</div>
       </div>
-      <div class="form-item" v-if="!isLv">
+      <div class="form-item wide" v-if="!isLv">
         <label class="form-label">打卡时间</label>
-        <input v-model="form.clock" class="input" type="time" :disabled="!canEditTime" />
+        <TimeField v-model="form.clock" :step="1" :disabled="!canEditTime" />
       </div>
-      <div class="form-item" v-else>
+      <div class="form-item wide" v-else>
         <label class="form-label">使用时长</label>
         <input class="input" :value="target.hours + ' h'" disabled />
       </div>
     </div>
 
-    <div class="form-row">
-      <div class="form-item">
-        <label class="form-label">开始时间</label>
-        <input v-model="form.start" class="input" type="time" step="1800" :disabled="!canEditTime" />
+    <div class="entry-grid">
+      <div class="form-item wide">
+        <label class="form-label">时段</label>
+        <TimeRangePicker v-model:start="form.start" v-model:end="form.end" :disabled="!canEditTime" />
       </div>
-      <div class="form-item">
-        <label class="form-label">结束时间</label>
-        <input v-model="form.end" class="input" type="time" step="1800" :disabled="!canEditTime" />
-      </div>
-      <div class="form-item" v-if="!isLv">
+      <div class="form-item wide" v-if="!isLv">
         <label class="form-label">日类型（折算系数依据）</label>
         <select v-model="form.dayType" class="select" :disabled="!canEditRatio">
           <option value="WORKDAY">法定工作日（0.5）</option>

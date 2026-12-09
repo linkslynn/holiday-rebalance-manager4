@@ -157,6 +157,8 @@ public class ExcelService {
                     Long uid = resolveUser(account, cell(row, 1, fmt));
                     String modeText = cell(row, 3, fmt);
                     if (modeText.isBlank()) throw new BizException("请填写模式（加班转休/其他转休）");
+                    if (!modeText.contains("加班") && !modeText.contains("其他"))
+                        throw new BizException("模式列内容不正确，应填：加班转休 / 其他转休");
                     String mode = modeText.contains("其他") ? "MANUAL" : "OVERTIME";
                     Double manualHours = parseDouble(cell(row, 7, fmt));
                     String calc = cell(row, 8, fmt);

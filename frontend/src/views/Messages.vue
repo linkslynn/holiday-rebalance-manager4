@@ -110,7 +110,7 @@ const EVENT_LABEL = {
     <PageHead title="消息">
       <template #title-extra><InfoTooltip content="审批结果、公告与系统通知都在这里；点击标题展开详情。" :max-width="320" /></template>
       <template #actions>
-        <input v-model="kw" class="input" placeholder="搜索标题或内容…" style="width:220px" />
+        <input v-model="kw" class="input w-lg" placeholder="搜索标题或内容…" />
         <button class="btn" @click="readAll">全部已读</button>
         <button v-if="isAdmin" class="btn btn-primary" @click="openCompose">
           <Icon name="plus" :size="16" />发布公告

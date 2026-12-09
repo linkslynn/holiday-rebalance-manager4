@@ -28,3 +28,6 @@ __pycache__/
 .env
 .env.local
 env.local.bat
+
+# 本地测试产物与报告（不上传）
+.test-artifacts/

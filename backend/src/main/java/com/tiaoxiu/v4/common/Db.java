@@ -66,15 +66,27 @@ public class Db {
     /** 统一分页：先 count 再取当前页。 */
     public PageData<Map<String, Object>> page(String countSql, String listSql,
                                              MapSqlParameterSource p, int page, int size) {
+        return page(countSql, listSql, p, page, size, true);
+    }
+
+    /** 导出等明确需要全量的场景：不裁剪 size。 */
+    public PageData<Map<String, Object>> pageUnbounded(String countSql, String listSql,
+                                                       MapSqlParameterSource p, int page, int size) {
+        return page(countSql, listSql, p, page, size, false);
+    }
+
+    private PageData<Map<String, Object>> page(String countSql, String listSql,
+                                              MapSqlParameterSource p, int page, int size, boolean capSize) {
         long total = count(countSql, p);
         MapSqlParameterSource q = new MapSqlParameterSource();
         if (p != null) q.addValues(p.getValues());
-        int pages = size <= 0 ? 1 : (int) Math.ceil(total / (double) size);
+        int sz = size <= 0 ? 20 : (capSize ? Math.min(size, 200) : size);
+        int pages = (int) Math.ceil(total / (double) sz);
         int cur = Math.max(1, Math.min(page, Math.max(pages, 1)));
-        q.addValue("_offset", (cur - 1) * size);
-        q.addValue("_size", size);
+        q.addValue("_offset", (cur - 1) * sz);
+        q.addValue("_size", sz);
         List<Map<String, Object>> rows = list(listSql + " LIMIT :_offset, :_size", q);
-        return new PageData<>(total, cur, size, rows);
+        return new PageData<>(total, cur, sz, rows);
     }
 
     // ---------- 类型规整 ----------
